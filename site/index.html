@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PaintTheTiktok</title>
+<style>
+:root{--bg:#f6f3ec;--card:#fff;--ink:#23222b;--mute:#6f6c78;--line:#e3ded2;--accent:#e0457b;--accent-ink:#fff;--ok:#1f9d63;--warn:#c47a00;--bad:#c9392c;--soft:#f0ece2}
+@media (prefers-color-scheme:dark){:root{--bg:#17161c;--card:#211f28;--ink:#f1eff5;--mute:#a19eac;--line:#34313e;--soft:#2a2833;--accent:#ff6b9c;--accent-ink:#1a0710;--ok:#4cd08d;--warn:#f0b24a;--bad:#ff7b6e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:22px 24px 4px;max-width:1120px;margin:0 auto}
+h1{margin:0;font-size:28px;letter-spacing:-.01em}
+header p{margin:4px 0 0;color:var(--mute);max-width:60ch}
+main{max-width:1120px;margin:0 auto;padding:16px 24px 48px;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.card h2{margin:0 0 10px;font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=text],select{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-width:0}
+input[type=text]{flex:1 1 220px}
+button{font:inherit;font-weight:600;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.5;cursor:not-allowed}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:var(--soft);font-weight:600;font-size:14px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}
+.pill.connected .dot{background:var(--ok)}.pill.connecting .dot{background:var(--warn);animation:pulse 1s infinite}.pill.error .dot{background:var(--bad)}
+@keyframes pulse{50%{opacity:.3}}
+.msg{margin:10px 0 0;color:var(--mute);font-size:14px;min-height:1.3em}.msg.error{color:var(--bad)}.msg.warn{color:var(--warn)}
+.link{display:flex;gap:8px;align-items:stretch;margin-top:12px}
+.link code{flex:1;min-width:0;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;background:var(--bg);overflow-wrap:anywhere;font-size:14px}
+ol.steps{margin:6px 0 0;padding-left:20px;color:var(--mute);font-size:14px}ol.steps li{margin:6px 0}
+ol.steps b{color:var(--ink)}
+.small{font-size:13px;color:var(--mute)}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 8px;border-top:1px solid var(--line);vertical-align:top}td:first-child{white-space:nowrap;font-weight:600;padding-left:0}
+#log{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto;font-size:14px}
+#log li{padding:5px 0;border-top:1px solid var(--line);display:flex;gap:8px}#log li:first-child{border-top:0}
+#log time{color:var(--mute);font-variant-numeric:tabular-nums;flex:none}
+#log .empty{color:var(--mute)}
+.phone{position:sticky;top:16px}
+.frame{width:360px;height:640px;border:8px solid #23222b;border-radius:28px;overflow:hidden;background:#222;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.frame iframe{width:100%;height:100%;border:0;display:block}
+.phone p{margin:10px 4px 0;text-align:center}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+@media (max-width:900px){main{grid-template-columns:1fr}.phone{position:static;order:-1}.frame{margin:0 auto}}
+.offline{background:var(--bad);color:#fff;padding:16px 24px;font-size:17px;line-height:1.5}
+.offline b{font-weight:700}.offline code{background:rgba(0,0,0,.25);padding:2px 6px;border-radius:6px}
+.offline[hidden]{display:none}
+</style>
+</head>
+<body>
+<div class="offline" id="offline" role="alert" hidden>
+  <b>This page is not connected to the painter.</b> Do not open this file directly.<br>
+  1. Double-click <code>start.bat</code> (Windows) or <code>start.command</code> (Mac). A black window opens: leave it open.<br>
+  2. Your browser then opens this page by itself at <code>http://127.0.0.1:3000</code>. Use that one.
+</div>
+<header>
+  <h1>PaintTheTiktok</h1>
+  <p>A cartoon painter paints your viewers' profile pictures on your TikTok LIVE. Type your TikTok name, get a link, add it to your stream. Nothing to install.</p>
+</header>
+<main>
+  <div>
+    <section class="card">
+      <h2>1. Your overlay</h2>
+      <form id="f" class="row">
+        <label for="user" style="position:absolute;left:-9999px">Your TikTok username</label>
+        <input type="text" id="user" placeholder="Your TikTok username, e.g. @yourname" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="primary" type="submit">Create my overlay</button>
+      </form>
+      <div id="mine" hidden>
+        <p style="margin:12px 0 0"><span class="pill" id="pill"><span class="dot"></span><span id="pilltext">&hellip;</span></span></p>
+        <p class="msg" id="msg"></p>
+        <div class="link"><code id="url"></code><button id="copy" class="primary">Copy link</button></div>
+        <div class="row" style="margin-top:8px"><button id="openov">Open overlay window</button><button id="retry">Retry now</button></div>
+      </div>
+      <form id="keyform" class="row" style="margin-top:14px" hidden>
+        <label for="key" style="position:absolute;left:-9999px">Euler Stream key</label>
+        <input type="text" id="key" placeholder="Euler Stream key (from eulerstream.com)" autocomplete="off" spellcheck="false">
+        <button type="submit">Save key</button>
+        <span class="small" id="keynote" style="flex-basis:100%"></span>
+      </form>
+      <p class="small" style="margin:12px 0 0">You can set this up before you go LIVE: the overlay keeps checking and connects by itself as soon as your LIVE starts.</p>
+    </section>
+
+    <section class="card">
+      <h2>2. Add it to your LIVE</h2>
+      <ol class="steps">
+        <li><b>TikTok LIVE Studio:</b> Sources <b>+</b> &rarr; <b>Link</b> &rarr; paste your link.</li>
+        <li><b>OBS:</b> add a <b>Browser</b> source, paste your link, size <b>1080 &times; 1920</b> (portrait).</li>
+        <li><b>Screen share:</b> press <b>Open overlay window</b>, then share or capture that window.</li>
+      </ol>
+      <p class="small" style="margin:8px 0 0">The overlay scales itself to any size. Keep it open while you are LIVE.</p>
+    </section>
+
+    <section class="card">
+      <h2>3. Try it without a LIVE</h2>
+      <div class="tabs" role="group" aria-label="Preview source">
+        <button type="button" id="tabdemo" aria-pressed="true">Fake viewers</button>
+        <button type="button" id="tablive" aria-pressed="false" disabled>My LIVE</button>
+      </div>
+      <div class="row">
+        <select id="gift" aria-label="Gift">
+          <option value="Rose|1">Rose (1 coin)</option>
+          <option value="Heart Me|1">Heart Me (1 coin)</option>
+          <option value="Finger Heart|5">Finger Heart (5)</option>
+          <option value="Rosa|10" selected>Rosa (10 coins)</option>
+          <option value="Doughnut|30">Doughnut (30)</option>
+          <option value="Hand Hearts|100">Hand Hearts (100)</option>
+          <option value="Sunglasses|199">Sunglasses (199)</option>
+          <option value="Galaxy|1000">Galaxy (1,000)</option>
+          <option value="Universe|34999">Universe (34,999)</option>
+        </select>
+        <input type="text" id="viewer" placeholder="viewer name (blank = random)" style="flex:1 1 150px">
+        <button class="primary" id="sendgift">Send gift</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="like">Like &times;20</button><button id="follow">Follow</button><button id="fill">Put 10 in line</button><button id="auto" aria-pressed="false">Auto fake viewers: off</button>
+      </div>
+      <p class="small" style="margin:8px 0 0">These fake viewers only appear in the preview on the right, never on your real LIVE.</p>
+    </section>
+
+    <section class="card"><h2>What gifts do</h2><table id="rules"></table></section>
+    <section class="card"><h2>Activity</h2><ul id="log"><li class="empty">Nothing yet. Gifts, likes and follows show up here.</li></ul></section>
+  </div>
+
+  <aside class="phone">
+    <div class="frame"><iframe id="pv" title="Overlay preview"></iframe></div>
+    <p class="small" id="pvcap">Preview with fake viewers</p>
+  </aside>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="/overlay/config.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = (s) => document.querySelector(s);
+const C = window.CONFIG || {};
+const base = location.origin;
+
+/* ----- rules table, built from the overlay's own config so it never goes out of date ----- */
+(function rules() {
+  if (!window.CONFIG) return;
+  const t = $('#rules'), L = C.line || {}, R = C.rain || {}, rows = [], n = (v) => Number(v).toLocaleString();
+  rows.push([`${n(L.joinMaxCoins)} coin or less`, 'Rose, Heart Me and other 1-coin gifts: join the line. If already in line, or being painted: nothing happens.']);
+  rows.push([`More than ${n(L.joinMaxCoins)}`, `Skips ${L.coinsPerPlace} place per coin (Rosa, 10 coins, skips 10). Joins at the back first if not in line. Cannot pass the person being painted.`]);
+  rows.push([`${n(L.goNextAtCoins)}+`, 'Jumps to the front of the line (#1, next up).']);
+  rows.push([`${n(R.atCoins)}+`, `COLOR RAIN: painter paints ${R.speed}× faster for ${R.seconds}s.`]);
+  for (const b of (C.big || []).slice().sort((x, y) => x.atCoins - y.atCoins)) rows.push([`${n(b.atCoins)}+`, `${b.label.replace('!', '')}: ${b.rainSeconds}s rain, gold frame, painting hangs ${b.hangSeconds}s${b.night ? ', night sky and stars' : ''}.`]);
+  rows.push(['Likes', `Every ${n((C.likes || {}).perRain)} likes fill the rainbow bar and trigger COLOR RAIN.`]);
+  rows.push(['Follow', (C.follow || {}).joinsLine ? 'Painter says thank you and the new follower joins the line.' : 'Painter waves and says thank you.']);
+  for (const [a, b] of rows) { const tr = document.createElement('tr'), x = document.createElement('td'), y = document.createElement('td'); x.textContent = a; y.textContent = b; tr.append(x, y); t.appendChild(tr); }
+})();
+
+fetch('/healthz').then((r) => r.json()).then((h) => {
+  if (h.public) return;
+  $('#keyform').hidden = false;
+  const note = (t) => { $('#keynote').textContent = t; };
+  note(h.keyTail ? 'A key ending in \u2026' + h.keyTail + ' is saved. Paste another to replace it.' : 'No key saved yet. TikTok cannot connect without one.');
+  $('#keyform').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const j = await api('/api/key', { key: $('#key').value.trim() });
+    if (j && j.ok) { $('#key').value = ''; note(j.keyTail ? 'Saved (ends \u2026' + j.keyTail + '). Trying to connect now.' : 'Key removed.'); toast('Key saved'); }
+  });
+}).catch(() => {});
+(function check() {
+  const show = () => { $('#offline').hidden = false; };
+  if (location.protocol === 'file:') return show();
+  fetch('/healthz').then((r) => { if (!r.ok) show(); }).catch(show);
+  setInterval(() => fetch('/healthz').then((r) => { $('#offline').hidden = r.ok; }).catch(show), 5000);
+})();
+const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1800); };
+async function api(path, body) {
+  try {
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) toast(j.error || 'Something went wrong.');
+    return j;
+  } catch (e) { toast('Cannot reach the server. Is the black start window still open?'); }
+}
+
+/* ----- preview iframe ----- */
+const demoRoom = 'demo-' + Math.random().toString(36).slice(2, 8);
+let live = '';
+function setPreview(which) {
+  const demo = which === 'demo';
+  $('#pv').src = '/overlay/?panel=0&u=' + encodeURIComponent(demo ? demoRoom : live);
+  $('#tabdemo').setAttribute('aria-pressed', demo); $('#tablive').setAttribute('aria-pressed', !demo);
+  $('#pvcap').textContent = demo ? 'Preview with fake viewers' : 'Live preview of @' + live;
+}
+$('#tabdemo').addEventListener('click', () => setPreview('demo'));
+$('#tablive').addEventListener('click', () => { if (live) setPreview('live'); });
+setPreview('demo');
+
+/* ----- activity log + room connections ----- */
+const log = $('#log');
+function addLog(text) {
+  if (log.querySelector('.empty')) log.innerHTML = '';
+  const li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span');
+  t.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); s.textContent = text;
+  li.append(t, s); log.prepend(li); while (log.children.length > 40) log.lastChild.remove();
+}
+function describe(m, tag) {
+  if (m.type === 'gift') addLog(`${tag}\u{1F381} ${m.nickname}: ${m.giftName || 'gift'}${m.count > 1 ? ' ×' + m.count : ''} · ${m.coins ? m.coins + (m.coins === 1 ? ' coin' : ' coins') : 'price unknown'}`);
+  else if (m.type === 'like') addLog(`${tag}❤️ ${m.nickname}: ${m.count} likes`);
+  else if (m.type === 'follow') addLog(`${tag}\u{1F49B} ${m.nickname} followed`);
+}
+const demoES = new EventSource('/events?u=' + encodeURIComponent(demoRoom));
+demoES.onmessage = (ev) => { const m = JSON.parse(ev.data); describe(m, 'preview · '); };
+
+const pill = $('#pill'), pilltext = $('#pilltext'), msg = $('#msg');
+function showStatus(s) {
+  pill.className = 'pill ' + (s.state || 'idle');
+  pilltext.textContent = { idle: 'Waiting', connecting: 'Connecting…', connected: 'Connected to @' + s.username, error: 'Waiting for your LIVE' }[s.state] || s.state;
+  let text = s.message || '', cls = s.state === 'error' ? 'error' : '';
+  if (s.state === 'connected' && s.price && (s.price.rose !== 1 || s.price.rosa !== 10)) { text += ` Check gift prices: Rose reads ${s.price.rose}, Rosa reads ${s.price.rosa} (expected 1 and 10).`; cls = 'warn'; }
+  msg.textContent = text; msg.className = 'msg ' + cls;
+}
+let liveES = null;
+function createOverlay(name) {
+  live = name; try { localStorage.setItem('painter.user', name); } catch (e) {}
+  $('#mine').hidden = false;
+  $('#url').textContent = `${base}/overlay/?u=${name}`;
+  $('#tablive').disabled = false;
+  if (liveES) liveES.close();
+  liveES = new EventSource('/events?u=' + encodeURIComponent(name));
+  liveES.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.type === 'status') showStatus(m); else describe(m, ''); };
+  setPreview('live');
+}
+$('#f').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('#user').value.trim().replace(/^@/, '').toLowerCase();
+  if (!/^[a-z0-9._]{1,40}$/.test(name)) { toast('Type your TikTok username (letters, numbers, . and _).'); return; }
+  createOverlay(name);
+});
+$('#copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#url').textContent); toast('Link copied'); } catch (e) { toast('Select the link and copy it'); } });
+$('#openov').addEventListener('click', () => { window.open(`/overlay/?u=${encodeURIComponent(live)}`, 'painterOverlay', 'popup=yes,width=450,height=800'); });
+$('#retry').addEventListener('click', () => api('/api/retry', { room: live }));
+try { const u = new URLSearchParams(location.search).get('u') || localStorage.getItem('painter.user') || ''; $('#user').value = u; if (new URLSearchParams(location.search).get('u')) createOverlay(u.replace(/^@/, '').toLowerCase()); } catch (e) {}
+
+/* ----- fake viewers (preview only) ----- */
+const viewer = () => $('#viewer').value.trim() || ['Mia', 'Leo', 'Zoë', 'Kenji', 'Amara', 'Noah', 'Luna', 'Omar', 'Ivy', 'Sven'][Math.floor(Math.random() * 10)] + Math.floor(Math.random() * 90 + 10);
+const test = (b) => { if ($('#tabdemo').getAttribute('aria-pressed') !== 'true') setPreview('demo'); return api('/api/test', Object.assign({ room: demoRoom }, b)); };
+$('#sendgift').addEventListener('click', () => { const [name, coins] = $('#gift').value.split('|'); test({ kind: 'gift', nickname: viewer(), giftName: name, coins: Number(coins), giftId: name }); });
+$('#like').addEventListener('click', () => test({ kind: 'like', nickname: viewer(), count: 20 }));
+$('#follow').addEventListener('click', () => test({ kind: 'follow', nickname: viewer() }));
+$('#fill').addEventListener('click', async () => { for (let i = 1; i <= 10; i++) await test({ kind: 'gift', nickname: 'Fan' + i + Math.floor(Math.random() * 90 + 10), giftName: 'Rose', coins: 1, giftId: 'Rose' }); });
+$('#auto').addEventListener('click', async () => {
+  const on = $('#auto').getAttribute('aria-pressed') !== 'true';
+  if (on && $('#tabdemo').getAttribute('aria-pressed') !== 'true') setPreview('demo');
+  await api('/api/mock', { room: demoRoom, on });
+  $('#auto').setAttribute('aria-pressed', on); $('#auto').textContent = 'Auto fake viewers: ' + (on ? 'on' : 'off');
+});
+})();
+</script>
+</body>
+</html>

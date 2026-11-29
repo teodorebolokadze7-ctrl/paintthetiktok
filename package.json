@@ -1,0 +1,15 @@
+{
+  "name": "paintthetiktok",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TikTok LIVE overlay: a painter paints viewers' profile pictures.",
+  "scripts": {
+    "start": "node bridge.js",
+    "mock": "node bridge.js --mock",
+    "test": "node test-queue.cjs"
+  },
+  "dependencies": {
+    "tiktok-live-connector": "^2.4.0"
+  }
+}
