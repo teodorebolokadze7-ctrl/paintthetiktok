@@ -95,6 +95,8 @@ A skip never passes the person being painted, so #10 + Rosa = #1. Skips never ge
 (a Galaxy cannot cut in front of a Universe), and a combo of gifts adds up (3 Rosas = skip 30).
 If the person being painted sends a Rosa or bigger, they queue up for a second portrait.
 
+- **Thinking:** before the first stroke the painter studies the photo for `thinkSeconds` (default 4, set 0 to skip), with a scan line over the picture and three thought lines (`thinkLines`).
+- **Arm length:** `ARM_LEN` in `overlay/index.html` (195).
 - **Nobody in line:** the painter says "Send a Rose and I'll paint you!"
 - **Likes:** fill the rainbow bar at the top (50 likes by default, with a counter like "23 / 50 likes" on the bar). When it is full, COLOR RAIN.
 - **Follows:** painter waves and says thank you. Set `follow.joinsLine: true` to also put new followers in line.

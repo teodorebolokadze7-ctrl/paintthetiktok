@@ -3,6 +3,10 @@ window.CONFIG = {
   // Seconds to paint one portrait at normal speed.
   paintSeconds: 24,
 
+  // Before drawing, the painter studies the photo this long (0 = no thinking).
+  thinkSeconds: 4,
+  thinkLines: ["Hmm, let me look at this photo\u2026", "Studying the shapes and colours\u2026", "Got it! Planning my lines\u2026"],
+
   // The line. Coin values are the gift's coin price.
   line: {
     joinMaxCoins: 1,      // gifts worth <= this JOIN the line (Rose, Heart Me, TikTok...). Already in line => does nothing.

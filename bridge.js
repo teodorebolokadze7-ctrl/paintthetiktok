@@ -46,11 +46,12 @@ const first = (x) => (Array.isArray(x) ? x.find((v) => typeof v === 'string') : 
 function avatarOf(d) {
   const u = d.user || {};
   const cands = [
-    first(u.profilePicture?.url), first(u.profilePicture?.urls), first(u.profilePicture?.urlList),
+    (u.profilePicture?.url), (u.profilePicture?.urls), (u.profilePicture?.urlList),
     u.profilePictureUrl, d.profilePictureUrl,
-    first(u.avatarLarger?.urlList), first(u.avatarMedium?.urlList), first(u.avatarThumb?.urlList),
+    (u.avatarLarger?.urlList), (u.avatarMedium?.urlList), (u.avatarThumb?.urlList),
   ];
-  return cands.find((x) => typeof x === 'string' && x.startsWith('http')) || '';
+  const urls = [].concat(...cands.map((x) => (Array.isArray(x) ? x : [x]))).filter((x) => typeof x === 'string' && x.startsWith('http'));
+  return urls.find((x) => !/\.heic(\?|$)/i.test(x)) || urls[0] || '';   // browsers cannot show .heic: prefer jpeg/webp
 }
 function userOf(d) {
   const u = d.user || {};
@@ -220,7 +221,16 @@ const server = http.createServer(async (req, res) => {
     try {
       const target = new URL(url.searchParams.get('u') || '');
       if (target.protocol !== 'https:' || !AVATAR_HOSTS.test(target.hostname)) { res.writeHead(403); return res.end('blocked host'); }
-      const r = await fetch(target, { headers: { 'user-agent': 'Mozilla/5.0' } });
+      let r, hop = target;
+      for (let n = 0; n < 4; n++) {                 // follow redirects by hand so every hop stays on a TikTok image host
+        r = await fetch(hop, { headers: { 'user-agent': 'Mozilla/5.0' }, redirect: 'manual' });
+        if (r.status >= 300 && r.status < 400 && r.headers.get('location')) {
+          hop = new URL(r.headers.get('location'), hop);
+          if (hop.protocol !== 'https:' || !AVATAR_HOSTS.test(hop.hostname)) { res.writeHead(403); return res.end('blocked redirect'); }
+          continue;
+        }
+        break;
+      }
       if (!r.ok) { res.writeHead(502); return res.end('upstream ' + r.status); }
       const buf = Buffer.from(await r.arrayBuffer());
       if (buf.length > 5 * 1024 * 1024) { res.writeHead(413); return res.end('too big'); }
