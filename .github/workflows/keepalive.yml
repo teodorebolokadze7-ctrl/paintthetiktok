@@ -1,0 +1,12 @@
+# Pings the site every 5 minutes so Render's free plan does not put it to sleep.
+name: keep-awake
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake the site
+        run: curl -fsS --max-time 60 https://paintthetiktok.onrender.com/healthz || true
