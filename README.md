@@ -56,6 +56,9 @@ Type your username on the page, copy your link, add it to your stream. `node bri
 away, `node bridge.js --mock` starts with fake viewers. Another port: `PORT=4000 node bridge.js`.
 In this local mode the "Try gifts" box also works on your real overlay.
 
+### Mobile or Windows
+The website has a **Mobile / Windows** switch at the top. Windows makes a link ending in `&mode=windows` that fills a wide 16:9 screen (LIVE Studio or OBS at 1920 x 1080) with matching sky and ground at the sides. Mobile gives the plain portrait link. TikTok's phone app has no place to add a web overlay link, as far as I know, so streaming with the painter needs a PC.
+
 ### Putting the link on your stream
 Your link looks like `https://your-site/overlay/?u=yourname` (add `&test=1` for a test panel).
 - **TikTok LIVE Studio:** Sources `+` > Link > paste the link.

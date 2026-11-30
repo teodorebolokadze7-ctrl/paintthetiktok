@@ -184,6 +184,10 @@ const L2S = (x, y) => ({ x: OX - K * x, y: OY - K * (OY - y) });
 const MIRROR = `matrix(${-K},0,0,${K},${OX},${OY * (1 - K)})`;
 for (const id of ['#easelSvg', '#painterSvg']) { $(id).style.transformOrigin = '0 0'; $(id).style.transform = MIRROR; }
 function placeC(elm, lx, ly, w, h) { const c = L2S(lx, ly); elm.style.left = (c.x - w / 2) + 'px'; elm.style.top = (c.y - h / 2) + 'px'; }
+if (qs.get('mode') === 'windows') {   // wide PC window: continue the sky and ground sideways instead of black bars
+  const bg = 'linear-gradient(to bottom,#aaddf2 0%,#bce4f1 10%,#ceebf0 20%,#e1f2ef 30%,#edf3e6 44%,#8fcb8c 52%,#8fcb8c 55%,#ecd9a8 57%,#ecd9a8 100%)';
+  document.documentElement.style.background = bg; document.body.style.background = bg;
+}
 function fit() {
   const s = Math.min(innerWidth / 720, innerHeight / 1280);
   stage.style.transform = `translate(${(innerWidth - 720 * s) / 2}px,${(innerHeight - 1280 * s) / 2}px) scale(${s})`;

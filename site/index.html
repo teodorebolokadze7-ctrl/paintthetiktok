@@ -41,6 +41,9 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 8px;bord
 #log time{color:var(--mute);font-variant-numeric:tabular-nums;flex:none}
 #log .empty{color:var(--mute)}
 .phone{position:sticky;top:16px}
+.devtabs{display:flex;gap:6px;margin-top:12px}.devtabs button{font-size:16px;padding:10px 16px}.devtabs button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.frame.win{width:560px;height:315px;border-width:6px;border-radius:12px}
+.frame{max-width:100%}
 .frame{width:360px;height:640px;border:8px solid #23222b;border-radius:28px;overflow:hidden;background:#222;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .frame iframe{width:100%;height:100%;border:0;display:block}
 .phone p{margin:10px 4px 0;text-align:center}
@@ -61,6 +64,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 8px;bord
 <header>
   <h1>PaintTheTiktok</h1>
   <p>A cartoon painter paints your viewers' profile pictures on your TikTok LIVE. Type your TikTok name, get a link, add it to your stream. Nothing to install.</p>
+  <div class="devtabs" role="group" aria-label="Device"><button type="button" id="devphone" aria-pressed="false">&#128241; Mobile</button><button type="button" id="devwin" aria-pressed="true">&#128421;&#65039; Windows</button></div>
 </header>
 <main>
   <div>
@@ -88,10 +92,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 8px;bord
 
     <section class="card">
       <h2>2. Add it to your LIVE</h2>
-      <ol class="steps">
-        <li><b>TikTok LIVE Studio:</b> Sources <b>+</b> &rarr; <b>Link</b> &rarr; paste your link.</li>
-        <li><b>OBS:</b> add a <b>Browser</b> source, paste your link, size <b>1080 &times; 1920</b> (portrait).</li>
-        <li><b>Screen share:</b> press <b>Open overlay window</b>, then share or capture that window.</li>
+      <ol class="steps" id="stepswin">
+        <li><b>TikTok LIVE Studio:</b> Sources <b>+</b> &rarr; <b>Link</b> &rarr; paste your link (the Windows link fills a wide screen).</li>
+        <li><b>OBS:</b> add a <b>Browser</b> source, paste your link, size <b>1920 &times; 1080</b>.</li>
+        <li><b>Screen share:</b> press <b>Open overlay window</b>, then capture that window.</li>
+      </ol>
+      <ol class="steps" id="stepsphone" hidden>
+        <li><b>Viewers on phones</b> already see the painter: it is part of your video, nothing to do.</li>
+        <li><b>You on a phone:</b> TikTok's phone app has no place to add a web overlay link, as far as I know. To stream with the painter, use the <b>Windows</b> setup on a PC.</li>
+        <li><b>Test on your phone:</b> open your link in your phone's browser to see it, or use the preview on this page.</li>
       </ol>
       <p class="small" style="margin:8px 0 0">The overlay scales itself to any size. Keep it open while you are LIVE.</p>
     </section>
@@ -192,15 +201,30 @@ async function api(path, body) {
 /* ----- preview iframe ----- */
 const demoRoom = 'demo-' + Math.random().toString(36).slice(2, 8);
 let live = '';
-function setPreview(which) {
+let device = 'windows';
+try { const q = new URLSearchParams(location.search).get('device') || localStorage.getItem('painter.device'); device = q === 'phone' || q === 'windows' ? q : (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'phone' : 'windows'); } catch (e) {}
+const modeQ = () => (device === 'windows' ? '&mode=windows' : '');
+let which = 'demo';
+function setPreview(w) {
+  which = w || which;
   const demo = which === 'demo';
-  $('#pv').src = '/overlay/?panel=0&u=' + encodeURIComponent(demo ? demoRoom : live);
+  $('#pv').src = '/overlay/?panel=0&u=' + encodeURIComponent(demo ? demoRoom : live) + modeQ();
   $('#tabdemo').setAttribute('aria-pressed', demo); $('#tablive').setAttribute('aria-pressed', !demo);
   $('#pvcap').textContent = demo ? 'Preview with fake viewers' : 'Live preview of @' + live;
 }
+function applyDevice() {
+  $('#devphone').setAttribute('aria-pressed', device === 'phone'); $('#devwin').setAttribute('aria-pressed', device === 'windows');
+  $('.frame').classList.toggle('win', device === 'windows');
+  $('#stepswin').hidden = device !== 'windows'; $('#stepsphone').hidden = device !== 'phone';
+  if (live) $('#url').textContent = `${base}/overlay/?u=${live}${modeQ()}`;
+  setPreview();
+}
+function setDevice(d) { device = d; try { localStorage.setItem('painter.device', d); } catch (e) {} applyDevice(); }
+$('#devphone').addEventListener('click', () => setDevice('phone'));
+$('#devwin').addEventListener('click', () => setDevice('windows'));
 $('#tabdemo').addEventListener('click', () => setPreview('demo'));
 $('#tablive').addEventListener('click', () => { if (live) setPreview('live'); });
-setPreview('demo');
+applyDevice();
 
 /* ----- activity log + room connections ----- */
 const log = $('#log');
@@ -230,7 +254,7 @@ let liveES = null;
 function createOverlay(name) {
   live = name; try { localStorage.setItem('painter.user', name); } catch (e) {}
   $('#mine').hidden = false;
-  $('#url').textContent = `${base}/overlay/?u=${name}`;
+  $('#url').textContent = `${base}/overlay/?u=${name}${modeQ()}`;
   $('#tablive').disabled = false;
   if (liveES) liveES.close();
   liveES = new EventSource('/events?u=' + encodeURIComponent(name));
@@ -244,7 +268,7 @@ $('#f').addEventListener('submit', (e) => {
   createOverlay(name);
 });
 $('#copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#url').textContent); toast('Link copied'); } catch (e) { toast('Select the link and copy it'); } });
-$('#openov').addEventListener('click', () => { window.open(`/overlay/?u=${encodeURIComponent(live)}`, 'painterOverlay', 'popup=yes,width=450,height=800'); });
+$('#openov').addEventListener('click', () => { window.open(`/overlay/?u=${encodeURIComponent(live)}${modeQ()}`, 'painterOverlay', device === 'windows' ? 'popup=yes,width=1000,height=600' : 'popup=yes,width=450,height=800'); });
 $('#retry').addEventListener('click', () => api('/api/retry', { room: live }));
 try { const u = new URLSearchParams(location.search).get('u') || localStorage.getItem('painter.user') || ''; $('#user').value = u; if (new URLSearchParams(location.search).get('u')) createOverlay(u.replace(/^@/, '').toLowerCase()); } catch (e) {}
 
