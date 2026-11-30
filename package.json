@@ -11,5 +11,8 @@
   },
   "dependencies": {
     "tiktok-live-connector": "^2.4.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

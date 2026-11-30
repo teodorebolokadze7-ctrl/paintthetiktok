@@ -1,0 +1,4 @@
+node_modules
+*.zip
+test-*.cjs
+test-*.mjs

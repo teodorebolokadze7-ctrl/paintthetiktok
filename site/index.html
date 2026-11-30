@@ -25,7 +25,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 button:disabled{opacity:.5;cursor:not-allowed}
 .pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:var(--soft);font-weight:600;font-size:14px}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}
-.pill.connected .dot{background:var(--ok)}.pill.connecting .dot{background:var(--warn);animation:pulse 1s infinite}.pill.error .dot{background:var(--bad)}
+.pill.waiting .dot{background:var(--warn)}.pill.connected .dot{background:var(--ok)}.pill.connecting .dot{background:var(--warn);animation:pulse 1s infinite}.pill.error .dot{background:var(--bad)}
 @keyframes pulse{50%{opacity:.3}}
 .msg{margin:10px 0 0;color:var(--mute);font-size:14px;min-height:1.3em}.msg.error{color:var(--bad)}.msg.warn{color:var(--warn)}
 .link{display:flex;gap:8px;align-items:stretch;margin-top:12px}
@@ -80,7 +80,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 8px;bord
       <form id="keyform" class="row" style="margin-top:14px" hidden>
         <label for="key" style="position:absolute;left:-9999px">Euler Stream key</label>
         <input type="text" id="key" placeholder="Euler Stream key (from eulerstream.com)" autocomplete="off" spellcheck="false">
-        <button type="submit">Save key</button>
+        <button type="submit">Save key</button><button type="button" id="keyshow">Show saved key</button>
         <span class="small" id="keynote" style="flex-basis:100%"></span>
       </form>
       <p class="small" style="margin:12px 0 0">You can set this up before you go LIVE: the overlay keeps checking and connects by itself as soon as your LIVE starts.</p>
@@ -159,12 +159,18 @@ const base = location.origin;
 fetch('/healthz').then((r) => r.json()).then((h) => {
   if (h.public) return;
   $('#keyform').hidden = false;
-  const note = (t) => { $('#keynote').textContent = t; };
-  note(h.keyTail ? 'A key ending in \u2026' + h.keyTail + ' is saved. Paste another to replace it.' : 'No key saved yet. TikTok cannot connect without one.');
+  const note = (t, ok) => { const n = $('#keynote'); n.textContent = t; n.style.color = ok ? 'var(--ok)' : ''; n.style.fontWeight = ok ? '700' : ''; };
+  const saved = (tail) => { $('#key').placeholder = tail ? 'Key saved (ends \u2026' + tail + '). Paste a new key to replace it' : 'Euler Stream key (from eulerstream.com)'; };
+  saved(h.keyTail);
+  note(h.keyTail ? '\u2713 A key ending in \u2026' + h.keyTail + ' is saved. Press Show saved key to see it, or paste another key to replace it.' : 'No key saved yet. TikTok may not connect without one.', !!h.keyTail);
+  $('#keyshow').addEventListener('click', async () => {
+    const j = await api('/api/keyshow', {});
+    if (j && typeof j.key === 'string') { $('#key').value = j.key; note(j.key ? '\u2713 This is the key that is saved. Press Save key again after changing it.' : 'No key is saved yet.', !!j.key); }
+  });
   $('#keyform').addEventListener('submit', async (e) => {
     e.preventDefault();
     const j = await api('/api/key', { key: $('#key').value.trim() });
-    if (j && j.ok) { $('#key').value = ''; note(j.keyTail ? 'Saved (ends \u2026' + j.keyTail + '). Trying to connect now.' : 'Key removed.'); toast('Key saved'); }
+    if (j && j.ok) { saved(j.keyTail); note(j.keyTail ? '\u2713 Key saved (ends \u2026' + j.keyTail + '). Trying to connect now.' : 'Key removed.', !!j.keyTail); toast('Key saved'); }
   });
 }).catch(() => {});
 (function check() {
@@ -215,7 +221,7 @@ demoES.onmessage = (ev) => { const m = JSON.parse(ev.data); describe(m, 'preview
 const pill = $('#pill'), pilltext = $('#pilltext'), msg = $('#msg');
 function showStatus(s) {
   pill.className = 'pill ' + (s.state || 'idle');
-  pilltext.textContent = { idle: 'Waiting', connecting: 'Connecting…', connected: 'Connected to @' + s.username, error: 'Waiting for your LIVE' }[s.state] || s.state;
+  pilltext.textContent = { idle: 'Waiting', waiting: 'Waiting for your LIVE', connecting: 'Connecting…', connected: 'Connected to @' + s.username, error: 'Problem connecting' }[s.state] || s.state;
   let text = s.message || '', cls = s.state === 'error' ? 'error' : '';
   if (s.state === 'connected' && s.price && (s.price.rose !== 1 || s.price.rosa !== 10)) { text += ` Check gift prices: Rose reads ${s.price.rose}, Rosa reads ${s.price.rosa} (expected 1 and 10).`; cls = 'warn'; }
   msg.textContent = text; msg.className = 'msg ' + cls;

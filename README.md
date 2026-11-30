@@ -7,7 +7,7 @@ Viewers line up on the left by sending gifts. Finished paintings are ripped off 
 
 ## Just for you (fastest)
 
-1. Install Node.js once from nodejs.org (LTS, click Next until done).
+1. Install Node.js once from nodejs.org (the LTS version, 22 or newer, click Next until done).
 2. Double-click **start** (Windows; it is `start.bat`, Windows hides the `.bat`) or **start.command** (Mac).
    The first time it installs what it needs and asks for your TikTok username (saved in `username.txt`).
 3. Your browser opens the page with your link. Add that link to your LIVE (below). Keep the black window open while you are LIVE.
@@ -32,7 +32,8 @@ Example with Render: put the folder in a GitHub repo, then New > Blueprint > pic
 | `EULER_API_KEY` | **Needed.** The connector gets TikTok's request signed by Euler Stream. Create a free key at eulerstream.com. (On your own computer you can put it in `apikey.txt` instead.) |
 | `MAX_ROOMS` | How many TikTok accounts the server follows at once (default 30). |
 | `IDLE_MINUTES` | A room closes this long after the last overlay stops watching (default 10). |
-| `RETRY_SECONDS` | How often it re-checks an account that is not LIVE yet (default 20). |
+| `LIVE_CHECK_SECONDS` | How often it checks whether an account is LIVE yet (default 1). |
+| `RETRY_SECONDS` | How often it retries after a real error such as a signing problem (default 20, slower if errors repeat). |
 
 How it works: each username is a **room**. Opening `/overlay/?u=name` (or the website) creates the room, connects to
 that account's LIVE, retries by itself until the account goes LIVE, and closes the room when nobody is watching.
@@ -44,7 +45,7 @@ and the current painting reset. For real use pick a host that stays awake.
 
 ### B. Run it by hand
 
-You need Node 18 or newer (nodejs.org).
+You need Node 22 or newer (nodejs.org, the LTS version).
 
 ```
 npm install
