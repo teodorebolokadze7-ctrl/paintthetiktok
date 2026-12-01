@@ -14,6 +14,9 @@ window.CONFIG = {
     goNextAtCoins: 100,   // gifts worth >= this jump straight to the front
   },
 
+  // Silly moment: now and then the painter pauses mid-stroke, dips the brush in the paint, then carries on.
+  dip: { everySeconds: [7, 14], seconds: 2.4 },
+
   // COLOR RAIN: painter paints faster for a while.
   rain: {
     atCoins: 199,         // gifts worth >= this trigger it

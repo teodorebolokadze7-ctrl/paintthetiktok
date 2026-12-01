@@ -116,7 +116,7 @@ async function connectRoom(room) {
   const c = new TikTokLiveConnection(room.name, { enableExtendedGiftInfo: true, ...(SIGN_KEY ? { signApiKey: SIGN_KEY } : {}) });
   room.conn = c;
   const live = () => room.conn === c;
-  const dumped = new Set();
+  const dumped = new Set(), streaks = new Map();
   const dump = (kind, d) => { if (DUMP && !dumped.has(kind)) { dumped.add(kind); console.log(`--- first ${kind} event (${room.name}) ---\n`, JSON.stringify(d, null, 1).slice(0, 3000)); } };
 
   c.on(WebcastEvent.GIFT, (d) => {
@@ -126,8 +126,17 @@ async function connectRoom(room) {
     const coins = info?.coins ?? d.extendedGiftInfo?.diamond_count ?? d.giftDetails?.diamondCount ?? d.diamondCount ?? 0;
     const name = info?.name ?? d.giftName ?? d.giftDetails?.giftName ?? d.extendedGiftInfo?.name ?? '';
     const streakable = (d.giftDetails?.giftType ?? d.giftType) === 1;
-    if (streakable && !d.repeatEnd) return;            // wait for the end of a combo, then count it once
-    const count = streakable ? Math.max(1, d.repeatCount || 1) : 1;
+    let count = 1;
+    if (streakable) {                                  // a combo (Rose x94...): count each new gift as it arrives, never wait for the end
+      const key = String(d.user?.userId ?? d.userId ?? d.user?.uniqueId ?? d.uniqueId ?? '') + ':' + giftId, now = Date.now();
+      for (const [k, v] of streaks) if (now - v.at > 30000) streaks.delete(k);
+      const total = Math.max(1, d.repeatCount || 1), prev = streaks.get(key);
+      if (prev && prev.ended && d.repeatEnd && total === prev.n) return;   // the same end message delivered twice
+      const seen = prev && !prev.ended && total >= prev.n ? prev.n : 0;   // a lower number (or a finished combo) means a new combo has started
+      streaks.set(key, { n: total, at: now, ended: !!d.repeatEnd });
+      count = total - seen;
+      if (count <= 0) return;                          // nothing new since the last event of this combo
+    }
     emit(room, { type: 'gift', ...userOf(d), giftId, giftName: name, coins, count });
   });
   c.on(WebcastEvent.LIKE, (d) => { if (!live()) return; dump('like', d); emit(room, { type: 'like', ...userOf(d), count: d.likeCount || d.count || 1 }); });
