@@ -5,7 +5,7 @@ window.CONFIG = {
 
   // Before drawing, the painter studies the photo this long (0 = no thinking).
   thinkSeconds: 4,
-  thinkLines: ["Tu-tu-tu-tu\u2026", "Tututututu\u2026"],   // while he studies the photo he just babbles (no words)
+  thinkLines: ["Hmm\u2026", "Ooh\u2026 interesting\u2026", "Aha!"],
 
   // Sound. Everything is generated in the browser (no files). Add ?sound=0 / ?music=0 / ?sfx=0 to the overlay address to switch parts off,
   // and press M in the overlay window to mute/unmute.

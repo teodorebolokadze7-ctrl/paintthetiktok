@@ -96,7 +96,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 8px;bord
         <li><b>TikTok LIVE Studio:</b> Sources <b>+</b> &rarr; <b>Link</b> &rarr; paste your link (the Windows link fills a wide screen).</li>
         <li><b>OBS:</b> add a <b>Browser</b> source, paste your link, size <b>1920 &times; 1080</b>.</li>
         <li><b>Screen share:</b> press <b>Open overlay window</b>, then capture that window.</li>
-        <li><b>Sound:</b> the painter has music and effects. Click once inside the overlay to turn them on (press <b>M</b> to mute). To have viewers hear them, share that window's or tab's audio too, or switch them off by adding <code>&amp;sound=0</code> to the link.</li>
+        <li><b>Sound:</b> music, effects and his voice start by themselves when you use <b>Open overlay window</b> or an OBS browser source. If a browser blocks them, a small button asks for one click. Press <b>M</b> to mute. Viewers only hear it if the window's or tab's audio is shared too; add <code>&amp;sound=0</code> to the link to turn it off.</li>
+
       </ol>
       <ol class="steps" id="stepsphone" hidden>
         <li><b>Viewers on phones</b> already see the painter: it is part of your video, nothing to do.</li>
@@ -138,7 +139,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 8px;bord
   </div>
 
   <aside class="phone">
-    <div class="frame"><iframe id="pv" title="Overlay preview"></iframe></div>
+    <div class="frame"><iframe id="pv" title="Overlay preview" allow="autoplay"></iframe></div>
     <p class="small" id="pvcap">Preview with fake viewers</p>
   </aside>
 </main>

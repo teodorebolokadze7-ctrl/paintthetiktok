@@ -144,7 +144,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#15151c;font-family:"C
       <path d="M172 548Q118 600 112 690" fill="none" stroke-width="24"/><path d="M172 548Q118 600 112 690" fill="none" stroke="#2fa7a0" stroke-width="15"/>
       <circle cx="112" cy="694" r="11" fill="#ffdcb8" stroke-width="4"/>
       <ellipse cx="90" cy="742" rx="54" ry="36" fill="#f3dcb5" stroke-width="4"/><ellipse cx="108" cy="732" rx="9" ry="7" fill="#f3dcb5" stroke-width="3"/>
-      <g stroke="none"><circle cx="58" cy="738" r="9" fill="#ff5c5c"/><circle cx="76" cy="758" r="9" fill="#ffd23f"/><circle cx="100" cy="762" r="9" fill="#4d96ff"/><circle cx="70" cy="722" r="9" fill="#7bd88f"/><circle cx="92" cy="720" r="8" fill="#b388ff"/></g>
+      <g stroke="none"><circle cx="50" cy="744" r="6.2" fill="#2a2a33"/><circle cx="55" cy="732" r="6.2" fill="#8a8a94"/><circle cx="70" cy="723" r="6.2" fill="#ff5c5c"/><circle cx="90" cy="720" r="6.2" fill="#ff9f43"/><circle cx="128" cy="744" r="6.2" fill="#ffd23f"/><circle cx="55" cy="756" r="6.2" fill="#7bd88f"/><circle cx="70" cy="765" r="6.2" fill="#4d96ff"/><circle cx="90" cy="768" r="6.2" fill="#b388ff"/><circle cx="110" cy="765" r="6.2" fill="#8a5a3c"/><circle cx="125" cy="756" r="6.2" fill="#f2c4a0"/><circle cx="128" cy="731" r="6.2" fill="#ff8fb3"/></g>
     </g>
     <g id="brushArm" stroke-linecap="round" stroke-linejoin="round" fill="none">
       <path id="armO" stroke="#2b2b3a" stroke-width="24"/><path id="armI" stroke="#2fa7a0" stroke-width="15"/>
@@ -496,7 +496,7 @@ function onFollow(m) {
   banner(m, `&#128151; <b>${esc(nick)}</b> followed &mdash; thank you!`);
   say(`Thank you, ${nick}!`, 2600);
   const now = performance.now();
-  S.armOverride = { until: now + 1900, get: (t) => ({ x: 330 + Math.sin(t / 110) * 38, y: 300 + Math.cos(t / 220) * 10 }) };
+  if (!S.painting && !S.current && !S.armOverride) S.armOverride = { until: now + 1900, get: (t) => ({ x: 330 + Math.sin(t / 110) * 38, y: 300 + Math.cos(t / 220) * 10 }) };   // he only waves when he is not busy painting
   for (let i = 0; i < 14; i++) addHeart(rand(450, 690), rand(380, 520));
   if (C.follow.joinsLine) handleResult(Q.join(m));
 }
@@ -586,19 +586,32 @@ function drawPainter(dt, now) {
 const nameTag = $('#nametag'), paperEl = $('#paper'), refPhoto = $('#refPhoto'), refImg = $('#refImg');
 placeC(paperEl, 495, 495, 290, 290); placeC(nameTag, 520, 709, 200, 42); placeC(refPhoto, 582, 278, 124, 146);
 const quips = ['Hold still!', 'Ooh, nice!', 'Looking good!', 'Almost there…', 'What a face!'];
-const DABS = [{ x: 58, y: 738, c: '#ff5c5c' }, { x: 76, y: 758, c: '#ffd23f' }, { x: 100, y: 762, c: '#4d96ff' }, { x: 70, y: 722, c: '#7bd88f' }, { x: 92, y: 720, c: '#b388ff' }];
-const DIP_QUIPS = ['Dip dip dip!', 'Fresh paint!', 'Mmm, tasty colours!', 'Need more blue\u2026', 'Ooh, shiny!', 'Just a little more\u2026'];
+const DABS = [{ x: 50, y: 744, c: '#2a2a33', n: 'ink' }, { x: 55, y: 732, c: '#8a8a94', n: 'grey' }, { x: 70, y: 723, c: '#ff5c5c', n: 'red' }, { x: 90, y: 720, c: '#ff9f43', n: 'orange' }, { x: 128, y: 744, c: '#ffd23f', n: 'yellow' }, { x: 55, y: 756, c: '#7bd88f', n: 'green' }, { x: 70, y: 765, c: '#4d96ff', n: 'blue' }, { x: 90, y: 768, c: '#b388ff', n: 'purple' }, { x: 110, y: 765, c: '#8a5a3c', n: 'brown' }, { x: 125, y: 756, c: '#f2c4a0', n: 'skin tone' }, { x: 128, y: 731, c: '#ff8fb3', n: 'pink' }];
+const rgbOf = (c) => { if (c[0] === '#') { const v = parseInt(c.length === 4 ? c.slice(1).replace(/./g, '$&$&') : c.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; } return (c.match(/\d+/g) || [0, 0, 0]).slice(0, 3).map(Number); };
+const hsl = (c) => { const [r, g, b] = rgbOf(c).map((v) => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; if (!d) return [0, 0, l]; const sat = d / (1 - Math.abs(2 * l - 1)); let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(h * 60 + 360) % 360, sat, l]; };
+const DAB = Object.fromEntries(DABS.map((d) => [d.n, d]));
+const HUE_DABS = DABS.filter((d) => !/^(ink|grey|brown|skin tone)$/.test(d.n)).map((d) => [hsl(d.c)[0], d]);
+const nearestDab = (c) => {   // the swatch a painter would reach for to mix this colour
+  const [h, sat, l] = hsl(c);
+  if (sat < 0.16) return l < 0.3 ? DAB.ink : l < 0.72 ? DAB.grey : DAB['skin tone'];
+  if (h >= 10 && h < 50 && l < 0.42) return DAB.brown;
+  if (h >= 8 && h < 42 && l > 0.72) return DAB['skin tone'];
+  if (l < 0.16) return DAB.ink;
+  let best = HUE_DABS[0][1], bd = 999; for (const [hh, d] of HUE_DABS) { const e = Math.min(Math.abs(h - hh), 360 - Math.abs(h - hh)); if (e < bd) { bd = e; best = d; } } return best;
+};
+const dipQuip = (n) => [`Need more ${n}!`, `Mmm, ${n}!`, `A little ${n}\u2026`, 'Dip dip dip!'][(Math.random() * 4) | 0];
 const dipGap = () => { const e = (C.dip && C.dip.everySeconds) || [7, 14]; return rand(e[0], e[1]) * 1000; };
 function startDip(now, pa) {   // pause mid-stroke, dunk the brush in the palette, then carry on exactly where it stopped
-  const d = DABS[(Math.random() * DABS.length) | 0], dur = ((C.dip && C.dip.seconds) || 2.4) * 1000, back = tipAt(pa.p, pa.prep);
+  const back = tipAt(pa.p, pa.prep), pp = Math.min(0.999, pa.p + 0.03), need = tipAt(pp, pa.prep).c, d = pp < P1 ? DABS[0] : pp < P2 ? DABS[1] : nearestDab(need), dur = ((C.dip && C.dip.seconds) || 2.4) * 1000;   // dips the colour the next strokes actually need
   S.armOverride = { until: now + dur, get: (t) => {
     const k = clamp((t - now) / dur, 0, 1), wig = k > .3 && k < .7 ? Math.sin((k - .3) / .4 * Math.PI * 3) * 8 : 0;
     if (k < .7) return { x: d.x + 8 + wig * .5, y: d.y - 6 + wig };
     const m = (k - .7) / .3; return { x: (d.x + 8) * (1 - m) + back.x * m, y: (d.y - 6) * (1 - m) + back.y * m };
   } };
-  setTimeout(() => { S.dipTint = { c: d.c, until: performance.now() + 2500 }; brushColor = d.c; for (let i = 0; i < 6; i++) { const ts = L2S(d.x, d.y); sparks.push({ x: ts.x, y: ts.y, vx: rand(-50, 50), vy: rand(-110, -30), col: d.c, life: .5, r: rand(2, 4) }); } }, dur * .45);
+  setTimeout(() => { S.dipTint = { c: need, until: performance.now() + 2500 }; brushColor = need; for (let i = 0; i < 6; i++) { const ts = L2S(d.x, d.y); sparks.push({ x: ts.x, y: ts.y, vx: rand(-50, 50), vy: rand(-110, -30), col: d.c, life: .5, r: rand(2, 4) }); } }, dur * .45);
   setTimeout(() => sfx('dip'), dur * .3);
-  say(DIP_QUIPS[(Math.random() * DIP_QUIPS.length) | 0], dur);
+  say(dipQuip(d.n), dur);
+  S.lastDip = { need, dab: d.n, dabColor: d.c, stage: pp < P1 ? 'lines' : pp < P2 ? 'shading' : 'colour' };
   S.dips++; S.nextDip = now + dur + dipGap();
 }
 function paintRun(prep) { return new Promise((res) => { blankPaper(); S.painting = { prep, p: 0, res, quipAt: performance.now() + 5500 }; S.nextDip = performance.now() + dipGap(); }); }
@@ -757,7 +770,7 @@ function buildPanel() {
 if (qs.get('test') === '1' && qs.get('panel') !== '0') buildPanel();
 addEventListener('keydown', (e) => { if (e.key === 't' && !$('#panel').innerHTML) buildPanel(); });
 
-window.__painter = { onGift, onLike, onFollow, startRain, hangRandom, queue: Q, prepare, compose, paperCanvas: paperCv, state: () => ({ line: Q.list().map((u) => u.nickname), current: S.current && S.current.nickname, raining: raining(), hangs: S.hangs, gallery: gallery.length, painting: !!S.painting, p: S.painting ? S.painting.p : null, goal: S.goal, totalLikes: S.totalLikes, totalCoins: S.totalCoins, dips: S.dips, arm: { x: S.arm.x, y: S.arm.y }, dipping: !!(S.armOverride && performance.now() < S.armOverride.until && S.painting) }) };
+window.__painter = { onGift, onLike, onFollow, startRain, hangRandom, queue: Q, prepare, compose, paperCanvas: paperCv, state: () => ({ line: Q.list().map((u) => u.nickname), current: S.current && S.current.nickname, raining: raining(), hangs: S.hangs, gallery: gallery.length, painting: !!S.painting, p: S.painting ? S.painting.p : null, goal: S.goal, totalLikes: S.totalLikes, totalCoins: S.totalCoins, dips: S.dips, lastDip: S.lastDip || null, arm: { x: S.arm.x, y: S.arm.y }, dipping: !!(S.armOverride && performance.now() < S.armOverride.until && S.painting) }) };
 renderLine(); mainLoop(); requestAnimationFrame(tick);
 })();
 </script>
