@@ -73,6 +73,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#15151c;font-family:"C
 #night{z-index:1;left:0;top:0;width:720px;height:720px;background:linear-gradient(#0b1033,#1b2a6b 62%,rgba(40,50,120,0));opacity:0;transition:opacity 1.5s;pointer-events:none}
 .hang.gold .sheet{filter:drop-shadow(0 0 10px #ffd23f) drop-shadow(0 3px 3px rgba(0,0,0,.3))}
 .hang.gold .sheet img{border-color:#ffd23f}
+#snd{left:50%;top:10px;transform:translateX(-50%);font:600 17px system-ui,sans-serif;background:rgba(35,34,43,.9);color:#fff;border:2px solid #ffd23f;border-radius:20px;padding:7px 16px;z-index:40;cursor:pointer;display:none;white-space:nowrap}
 #chip{left:30px;right:30px;bottom:34px;text-align:center;font-size:20px;line-height:1.25;background:rgba(35,34,43,.88);color:#fff;border-radius:12px;padding:8px 14px;z-index:20;display:none;pointer-events:none}
 #panel{position:fixed;left:8px;top:8px;z-index:99;background:rgba(255,255,255,.96);border:2px solid #2b2b3a;border-radius:8px;padding:8px;font:13px system-ui,sans-serif;display:none;width:178px}
 #panel button,#panel select{font:12px system-ui;margin:2px 2px 2px 0;padding:3px 6px;cursor:pointer}
@@ -162,12 +163,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#15151c;font-family:"C
   <div id="banners"></div>
   <div id="rainText">COLOR RAIN!</div>
   <div id="chip"></div>
+  <button id="snd" type="button">🔊 Click here once to turn the sound on</button>
 </div>
 
 <div id="panel"></div>
 
 <script src="config.js"></script>
 <script src="queue.js"></script>
+<script src="sound.js"></script>
 <script>
 (() => {
 'use strict';
@@ -342,6 +345,28 @@ function saveGallery() { try { localStorage.setItem('painter.gallery.v1', JSON.s
 const raining = () => performance.now() < S.rainUntil;
 const isIdle = () => !S.current && Q.size() === 0;
 
+/* ---------- sound (music + effects + the painter's "tu-tu-tu" voice; all generated, no files) ---------- */
+let AC = null, SND = null;
+(function setupSound() {
+  const SC = C.sound || {}, off = qs.get('sound') === '0', AudioC = window.AudioContext || window.webkitAudioContext;
+  const on = (k) => !off && SC[k] !== false && qs.get(k) !== '0';
+  if (!AudioC || !window.createSound || (!on('music') && !on('sfx') && !on('babble'))) return;
+  const btn = $('#snd');
+  try {
+    AC = new AudioC();
+    SND = createSound(AC, AC.destination, { music: on('music'), sfx: on('sfx'), babble: on('babble'), musicVolume: SC.musicVolume == null ? 0.6 : SC.musicVolume, sfxVolume: SC.sfxVolume == null ? 1 : SC.sfxVolume });
+  } catch (e) { AC = SND = null; return; }
+  SND.startMusic();
+  const sync = () => { btn.style.display = AC.state === 'running' || qs.get('hint') === '0' ? 'none' : 'block'; };
+  const unlock = () => { if (AC.state !== 'running') AC.resume().then(sync, sync); };
+  AC.onstatechange = sync; sync();
+  ['pointerdown', 'keydown', 'touchstart', 'click'].forEach((ev) => addEventListener(ev, unlock, { passive: true }));
+  addEventListener('keydown', (e) => { if (e.key === 'm' && SND) { S_muted = !S_muted; SND.setVolumes(S_muted ? 0 : (SC.musicVolume == null ? 0.6 : SC.musicVolume), S_muted ? 0 : (SC.sfxVolume == null ? 1 : SC.sfxVolume)); } });
+  unlock();
+})();
+let S_muted = false;
+const sfx = (n, a) => { if (SND) SND.sfx(n, a); };
+
 /* ---------- speech bubble ---------- */
 const bubble = $('#bubble');
 function say(text, ms = 2500) { S.bubbleText = text; S.bubbleUntil = performance.now() + ms; S.talkUntil = performance.now() + Math.min(ms, 1600); }
@@ -353,7 +378,7 @@ function updateBubble(now) {
     if (now > S.idleSwap) { S.idleSwap = now + 6000; S.idleIdx = (S.idleIdx + 1) % lines.length; }
     want = lines[S.idleIdx % lines.length];
   }
-  if (want !== S.shown) { S.shown = want; if (want) { bubble.textContent = want; bubble.classList.add('on'); } else bubble.classList.remove('on'); }
+  if (want !== S.shown) { S.shown = want; if (want) { bubble.textContent = want; bubble.classList.add('on'); if (SND) SND.babble(want, 1.6); } else bubble.classList.remove('on'); }
 }
 
 /* ---------- banners ---------- */
@@ -406,12 +431,12 @@ function renderLine(pulseId) {
 /* ---------- announcements ---------- */
 function announce(ev) {
   const n = `<b>${esc(ev.user.nickname)}</b>`; // the person being painted has a special spot; the line starts at #1
-  if (ev.type === 'joined') banner(ev.user, `&#127801; ${n} joined the line &mdash; #${ev.position}`);
+  if (ev.type === 'joined') { sfx('join'); banner(ev.user, `&#127801; ${n} joined the line &mdash; #${ev.position}`); }
   else if (ev.type === 'moved') {
-    if (ev.toFront && ev.places > 0) banner(ev.user, `&#128640; ${n} jumps to the front &mdash; next up!`);
-    else if (ev.places > 0) banner(ev.user, `&#9206; ${n} ${ev.joined ? 'joined and ' : ''}skipped ahead ${ev.places}! now #${ev.to}`);
+    if (ev.toFront && ev.places > 0) { sfx('front'); banner(ev.user, `&#128640; ${n} jumps to the front &mdash; next up!`); }
+    else if (ev.places > 0) { sfx('skip'); banner(ev.user, `&#9206; ${n} ${ev.joined ? 'joined and ' : ''}skipped ahead ${ev.places}! now #${ev.to}`); }
     else banner(ev.user, `&#11088; ${n} is already #${ev.to}!`);
-  } else if (ev.type === 'ignored') { const k = ev.user.userId || ev.user.nickname, t = performance.now(); if (S.ignAt[k] && t - S.ignAt[k] < 4000) return; S.ignAt[k] = t; banner(ev.user, `${n} is already ${ev.current ? 'being painted right now' : 'in line (#' + ev.position + ')'} &mdash; Rose / Heart Me do nothing`, 4600); }
+  } else if (ev.type === 'ignored') { const k = ev.user.userId || ev.user.nickname, t = performance.now(); if (S.ignAt[k] && t - S.ignAt[k] < 4000) return; S.ignAt[k] = t; sfx('boop'); banner(ev.user, `${n} is already ${ev.current ? 'being painted right now' : 'in line (#' + ev.position + ')'} &mdash; Rose / Heart Me do nothing`, 4600); }
 }
 function handleResult(res) {
   let pulse = null;
@@ -435,6 +460,7 @@ function onGift(g) {
   const tier = bigTier(coins), res = Q.handleGift(Object.assign({}, g, { coins }));
   const cnt = Math.max(1, +g.count || 1); S.totalCoins += coins * cnt;
   plusPop('+' + cnt + ' ' + giftIcon(g.giftName, coins) + (g.giftName ? ' ' + g.giftName : '') + (coins > 1 ? ' (' + (coins * cnt).toLocaleString() + ')' : ''), coins >= 100 ? 'gold' : 'pink');
+  sfx(tier ? (coins >= 10000 ? 'huge' : 'big') : coins >= 10 ? 'gift' : 'pling');
   if (tier) res.rain = false;                       // big gifts start their own, longer rain below
   handleResult(res);
   if (tier && g.userId) {
@@ -450,7 +476,7 @@ function onGift(g) {
 function bigTier(coins) { return (C.big || []).slice().sort((a, b) => b.atCoins - a.atCoins).find((t) => coins >= t.atCoins) || null; }
 function onLike(m) {
   const n = Math.max(1, +m.count || 1);
-  S.goal += n; S.totalLikes += n; plusPop('+' + n + ' \u2764\uFE0F', 'like');
+  S.goal += n; S.totalLikes += n; plusPop('+' + n + ' \u2764\uFE0F', 'like'); sfx('pop');
   for (let i = 0; i < Math.min(n, 6); i++) addHeart(rand(160, 420), rand(520, 620));
   if (S.goal >= C.likes.perRain) {
     S.goal = S.goal % C.likes.perRain;
@@ -466,7 +492,7 @@ function renderGoal() {
 renderGoal();
 function onFollow(m) {
   const nick = m.nickname || 'friend';
-  plusPop('+1 \u{1F49B} follow', 'pink');
+  plusPop('+1 \u{1F49B} follow', 'pink'); sfx('chime');
   banner(m, `&#128151; <b>${esc(nick)}</b> followed &mdash; thank you!`);
   say(`Thank you, ${nick}!`, 2600);
   const now = performance.now();
@@ -483,7 +509,7 @@ const rainText = $('#rainText');
 function startRain(seconds, label) {
   const now = performance.now(), add = (seconds || C.rain.seconds) * 1000;
   S.rainUntil = Math.min(Math.max(S.rainUntil, now) + add, now + Math.max(C.rain.maxSeconds * 1000, add));
-  rainText.textContent = label || 'COLOR RAIN!';
+  rainText.textContent = label || 'COLOR RAIN!'; sfx('rain');
   rainText.classList.remove('show'); void rainText.offsetWidth; rainText.classList.add('show');
 }
 function addHeart(x, y) { hearts.push({ x, y, vx: rand(-30, 30), vy: rand(-120, -70), life: 1.6, ch: Math.random() > .3 ? '❤' : '\u{1F496}', s: rand(22, 36) }); }
@@ -571,6 +597,7 @@ function startDip(now, pa) {   // pause mid-stroke, dunk the brush in the palett
     const m = (k - .7) / .3; return { x: (d.x + 8) * (1 - m) + back.x * m, y: (d.y - 6) * (1 - m) + back.y * m };
   } };
   setTimeout(() => { S.dipTint = { c: d.c, until: performance.now() + 2500 }; brushColor = d.c; for (let i = 0; i < 6; i++) { const ts = L2S(d.x, d.y); sparks.push({ x: ts.x, y: ts.y, vx: rand(-50, 50), vy: rand(-110, -30), col: d.c, life: .5, r: rand(2, 4) }); } }, dur * .45);
+  setTimeout(() => sfx('dip'), dur * .3);
   say(DIP_QUIPS[(Math.random() * DIP_QUIPS.length) | 0], dur);
   S.dips++; S.nextDip = now + dur + dipGap();
 }
@@ -584,7 +611,7 @@ function hangUp(thumb, name, hx, L, secs, fresh, gold) {
   h.style.left = (hx - 52) + 'px'; h.style.setProperty('--d', rand(2.6, 3.6).toFixed(2) + 's');
   h.innerHTML = `<div class="sw"><i class="str" style="height:${L}px"></i><div class="sheet" style="top:${L}px"><img src="${thumb}" alt=""><u class="pin"></u><span class="cap"></span></div></div>`;
   h.querySelector('.cap').textContent = (gold ? '⭐ ' : '') + name;
-  $('#hangLayer').appendChild(h); S.hangs++;
+  $('#hangLayer').appendChild(h); S.hangs++; if (fresh) setTimeout(() => sfx('thunk'), 80);
   if (!fresh) { void h.offsetWidth; requestAnimationFrame(() => h.classList.remove('drop')); }
   setTimeout(() => { h.classList.add('leave'); setTimeout(() => { h.remove(); S.hangs--; }, 900); }, secs * 1000);
 }
@@ -597,12 +624,13 @@ function hangRandom() {
 async function ripOff(e) {
   const thumb = makeThumb();
   S.armOverride = { until: Infinity, get: () => ({ x: 640, y: 356 }) };
-  await sleep(500);
+  await sleep(500); sfx('rip');
   const c0 = L2S(495, 495), cx0 = c0.x, cy0 = c0.y;
   const f = document.createElement('div'); f.className = 'flyer'; f.innerHTML = `<img src="${thumb}" alt="">`;
   f.style.left = (cx0 - 145) + 'px'; f.style.top = (cy0 - 145) + 'px'; stage.appendChild(f);
   blankPaper(); paperEl.classList.remove('newsheet'); void paperEl.offsetWidth; paperEl.classList.add('newsheet');
   for (let i = 0; i < 16; i++) { const bp = L2S(rand(360, 640), 352); bits.push({ x: bp.x, y: bp.y, vx: rand(-90, 90), vy: rand(-220, -60), rot: rand(0, 6), vr: rand(-8, 8), s: rand(3, 7), life: rand(.7, 1.3) }); }
+  setTimeout(() => sfx('whoosh'), 250);
   const hx = rand(110, 600), L = rand(70, 150), tx = hx, ty = -10 + L + 52, t0 = performance.now(), dur = 1700;
   const sx = cx0 + 10, sy = cy0 - 18;
   await new Promise((res) => {
@@ -646,7 +674,7 @@ async function runPortrait(e) {
   const prep = prepare(img);
   await think();
   await paintRun(prep);
-  say('Done!', 1800); await sleep(1600);
+  say('Done!', 1800); sfx('tada'); await sleep(1600);
   await ripOff(e);
   refPhoto.classList.remove('on'); nameTag.style.opacity = 0;
   await sleep(600);
@@ -682,6 +710,10 @@ function tick(now) {
   if (!tgt) tgt = S.current ? { x: 500, y: 650 } : { x: 470 + Math.sin(S.t * 0.9) * 28, y: 610 + Math.sin(S.t * 1.7) * 10 };
   const a = 1 - Math.exp(-dt * kf); S.arm.x += (tgt.x - S.arm.x) * a; S.arm.y += (tgt.y - S.arm.y) * a;
   if (!pa) brushColor = '#2a2a33';
+  if (SND && now > (S.sndAt || 0)) {   // brush scratching only while the brush is really on the paper
+    S.sndAt = now + 250; SND.setRain(raining());
+    SND.brush(pa && !(S.armOverride && now < S.armOverride.until) ? (raining() ? 1 : 0.5) : 0);
+  }
   drawPainter(dt, now); updateBubble(now); updateFx(dt);
   const night = now < (S.nightUntil || 0) ? '1' : '0'; if (nightEl.style.opacity !== night) nightEl.style.opacity = night;
   if (now > S.nextGallery) { S.nextGallery = now + rand(C.hang.galleryEverySeconds[0], C.hang.galleryEverySeconds[1]) * 1000; if (S.hangs < 2) hangRandom(); }

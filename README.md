@@ -59,6 +59,9 @@ In this local mode the "Try gifts" box also works on your real overlay.
 ### Mobile or Windows
 The website has a **Mobile / Windows** switch at the top. Windows makes a link ending in `&mode=windows` that fills a wide 16:9 screen (LIVE Studio or OBS at 1920 x 1080) with matching sky and ground at the sides. Mobile gives the plain portrait link. TikTok's phone app has no place to add a web overlay link, as far as I know, so streaming with the painter needs a PC.
 
+### Sound
+Music, effects and the painter's "tu-tu-tu" voice are generated in the browser (no audio files). Browsers block sound until you click, so the overlay shows a small "Click here once to turn the sound on" button; click anywhere in the overlay window once (or press any key). Press **M** to mute. Add `&sound=0` to the link to turn everything off, or `&music=0`, `&sfx=0`. Volumes and on/off are in `sound` in `overlay/config.js`. For viewers to hear it, the audio of that window/tab has to be captured by whatever shares it (sharing a Chrome tab with "share tab audio", or OBS capturing browser audio); I could not test how TikTok LIVE Studio's Link source handles audio.
+
 ### Putting the link on your stream
 Your link looks like `https://your-site/overlay/?u=yourname` (add `&test=1` for a test panel).
 - **TikTok LIVE Studio:** Sources `+` > Link > paste the link.
@@ -119,6 +122,7 @@ in `bridge.js`. This part is written to handle several known layouts but has not
 - `site/index.html` the website (type a name, get a link, preview)
 - `overlay/index.html` the overlay (painter, easel, painting effect, line, sky papers)
 - `overlay/config.js` every setting
+- `overlay/sound.js` music, effects and voice (Web Audio)
 - `overlay/queue.js` the line rules (tested: `node test-queue.cjs`)
 - `bridge.js` the server: one room per TikTok username, serves the site and overlay, proxies avatars
 - `start.bat`, `start.command` double-click launchers (Windows, Mac)

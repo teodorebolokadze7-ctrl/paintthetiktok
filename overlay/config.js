@@ -5,7 +5,11 @@ window.CONFIG = {
 
   // Before drawing, the painter studies the photo this long (0 = no thinking).
   thinkSeconds: 4,
-  thinkLines: ["Hmm, let me look at this photo\u2026", "Studying the shapes and colours\u2026", "Got it! Planning my lines\u2026"],
+  thinkLines: ["Tu-tu-tu-tu\u2026", "Tututututu\u2026"],   // while he studies the photo he just babbles (no words)
+
+  // Sound. Everything is generated in the browser (no files). Add ?sound=0 / ?music=0 / ?sfx=0 to the overlay address to switch parts off,
+  // and press M in the overlay window to mute/unmute.
+  sound: { music: true, sfx: true, babble: true, musicVolume: 0.6, sfxVolume: 1 },
 
   // The line. Coin values are the gift's coin price.
   line: {
