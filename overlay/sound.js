@@ -4,6 +4,29 @@
   const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
   const rnd = (a, b) => a + Math.random() * (b - a);
 
+  /* A little spoken "sentence" of syllables: words of 1-4 blips, short pauses between words; "!" is quick and high,
+     "?" rises at the end, "..." slows and falls. The same plan drives the sound AND his mouth, so they match. */
+  const PENTA = [0, 2, 4, 7, 9, 12, 14];
+  function talkPlan(text) {
+    const raw = String(text || '').trim(), words = raw.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+    const excl = raw.indexOf('!') >= 0, q = /\?\s*$/.test(raw), dots = /(\u2026|\.\.\.)\s*$/.test(raw);
+    const gap = excl ? 0.056 : dots ? 0.08 : 0.064, out = [];
+    let t = 0, step = 3;
+    for (let wi = 0; wi < words.length && t < 1.7; wi++) {
+      const letters = words[wi].replace(/[^\p{L}\p{N}]/gu, '').length, n = Math.max(1, Math.min(4, Math.round(letters / 3))), lastWord = wi === words.length - 1;
+      for (let i = 0; i < n; i++) {
+        step = Math.max(0, Math.min(PENTA.length - 1, step + (Math.random() < 0.5 ? -1 : 1) * (Math.random() < 0.7 ? 1 : 2)));
+        let m = 69 + (excl ? 3 : 0) + PENTA[step];
+        if (lastWord && q) m += (i + 1) * 1.5; else if (lastWord && dots) m -= (i + 1) * 1.2;
+        out.push({ t, len: gap * 0.85, amp: (wi === 0 && i === 0 ? 1 : 0.55 + Math.random() * 0.4), m });
+        t += gap;
+      }
+      t += gap * 0.55;   // tiny pause between words
+    }
+    return out;
+  }
+  window.talkPlan = talkPlan;
+
   function createSound(ctx, dest, opt) {
     opt = Object.assign({ music: true, sfx: true, babble: true, musicVolume: 0.6, sfxVolume: 1 }, opt || {});
     // master -> gentle compressor (so a burst of gifts never clips) -> output
@@ -43,18 +66,16 @@
     }
 
     /* ----- the painter's voice: "tu-tu-tu-tu" ----- */
-    function babble(text, maxSeconds) {
-      if (!opt.babble || !live()) return;
-      const letters = String(text || '').replace(/[^\p{L}\p{N}]/gu, '').length;
-      const n = Math.max(3, Math.min(26, Math.round(letters * 0.75))), gap = 0.062, now = ctx.currentTime + 0.02;
-      const limit = Math.floor((maxSeconds || 1.6) / gap), scale = [0, 2, 4, 7, 9, 12, 14];
-      let step = 3;
-      for (let i = 0; i < Math.min(n, limit); i++) {
-        step = Math.max(0, Math.min(scale.length - 1, step + (Math.random() < 0.5 ? -1 : 1) * (Math.random() < 0.7 ? 1 : 2)));
-        const f = mtof(57 + 12 + scale[step]), t = now + i * gap + rnd(-0.004, 0.004);
-        tone(f * 1.04, t, 0.05, { type: 'triangle', vol: 0.2, to: f * 0.96, attack: 0.004 });   // the "u"
-        noise(t, 0.012, { type: 'highpass', f0: 3500, vol: 0.07, attack: 0.002 });             // the "t"
+    function babble(textOrPlan) {
+      const plan = Array.isArray(textOrPlan) ? textOrPlan : talkPlan(textOrPlan);
+      if (!opt.babble || !live()) return plan;
+      const now = ctx.currentTime + 0.02;
+      for (const b of plan) {
+        const f = mtof(b.m), t = now + b.t;
+        tone(f * 1.04, t, 0.05, { type: 'triangle', vol: 0.12 + 0.12 * b.amp, to: f * 0.96, attack: 0.004 });   // the "u"
+        noise(t, 0.012, { type: 'highpass', f0: 3500, vol: 0.04 + 0.05 * b.amp, attack: 0.002 });               // the "t"
       }
+      return plan;
     }
 
     /* ----- sound effects ----- */
@@ -93,6 +114,10 @@
       },
       whoosh(t) { noise(t, 0.8, { f0: 350, f1: 1900, q: 0.7, vol: 0.2, attack: 0.3 }); },
       tada(t) { arp([72, 76, 79], t, 0.1, { vol: 0.22, type: 'triangle', len: 0.2 }); [72, 76, 79, 84].forEach((m) => tone(mtof(m), t + 0.34, 1.0, { type: 'triangle', vol: 0.15 })); tone(mtof(96), t + 0.34, 0.6, { vol: 0.07 }); },
+      boing(t) { tone(180, t, 0.28, { to: 640, vol: 0.3, type: 'triangle' }); tone(360, t + 0.02, 0.26, { to: 1100, vol: 0.1 }); },   // a hop
+      gasp(t) { noise(t, 0.18, { f0: 1200, f1: 3200, q: 1.4, vol: 0.16, attack: 0.05 }); tone(700, t + 0.1, 0.12, { to: 1250, vol: 0.18 }); },   // surprise
+      applause(t) { for (let i = 0; i < 26; i++) noise(t + i * 0.035 + rnd(0, 0.03), 0.04, { f0: rnd(1800, 4200), q: 0.8, vol: rnd(0.04, 0.11), attack: 0.002 }); },
+      chirp(t) { const f = rnd(2600, 3600); [0, 0.09, 0.2].slice(0, 2 + ((Math.random() * 2) | 0)).forEach((d, i) => tone(f * (1 + i * 0.12), t + d, 0.07, { to: f * rnd(1.2, 1.5), vol: 0.07 })); },
       thunk(t) { tone(140, t, 0.16, { to: 60, vol: 0.4 }); noise(t, 0.05, { f0: 900, vol: 0.1 }); },
       rain(t) { noise(t, 1.1, { f0: 900, f1: 6000, q: 0.6, vol: 0.14, attack: 0.5 }); arp([72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96], t, 0.06, { vol: 0.2, len: 0.35 }); },
     };
@@ -100,6 +125,7 @@
       if (!opt.sfx || !live() || !FX[name]) return;
       if (name === 'pop' && limit('pop', 70)) return;
       if (name === 'boop' && limit('boop', 400)) return;
+      if (name === 'boing' && limit('boing', 250)) return;
       FX[name](ctx.currentTime + 0.01, arg);
     }
 

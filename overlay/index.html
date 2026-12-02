@@ -126,6 +126,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#15151c;font-family:"C
       <path d="M165 520Q148 640 160 745L272 745Q284 640 262 520Z" fill="#2fa7a0"/>
       <g stroke="none"><circle cx="195" cy="650" r="11" fill="#ff6b6b"/><circle cx="232" cy="690" r="9" fill="#ffd23f"/><circle cx="205" cy="712" r="8" fill="#4d96ff"/><circle cx="246" cy="640" r="7" fill="#7bd88f"/></g>
       <path d="M168 522Q215 552 260 522L264 548Q215 580 164 548Z" fill="#ff8a5c"/>
+      <g id="pHead">
       <circle cx="157" cy="428" r="11" fill="#ffdcb8"/>
       <circle cx="215" cy="420" r="58" fill="#ffdcb8"/>
       <path d="M156 405Q160 340 215 336Q272 340 274 405Q215 388 156 405Z" fill="#f4c542"/>
@@ -134,11 +135,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#15151c;font-family:"C
       <circle cx="192" cy="430" r="15" fill="#fff" stroke-width="4"/><circle cx="240" cy="430" r="15" fill="#fff" stroke-width="4"/>
       <circle id="pupL" cx="192" cy="430" r="6.5" fill="#2b2b3a" stroke="none"/><circle id="pupR" cx="240" cy="430" r="6.5" fill="#2b2b3a" stroke="none"/>
       <rect id="lidL" x="175" y="414" width="34" height="0" fill="#ffdcb8" stroke="none"/><rect id="lidR" x="223" y="414" width="34" height="0" fill="#ffdcb8" stroke="none"/>
-      <path d="M178 407Q192 399 206 407M226 407Q240 399 254 407" fill="none" stroke-width="4"/>
+      <path id="browL" d="M178 407Q192 399 206 407" fill="none" stroke-width="4"/><path id="browR" d="M226 407Q240 399 254 407" fill="none" stroke-width="4"/>
       <path d="M214 442q-7 11 5 13" fill="none" stroke-width="3"/>
       <path id="mouthS" d="M194 464Q216 482 240 464" fill="none" stroke-width="4"/>
       <ellipse id="mouthO" cx="217" cy="470" rx="12" ry="14" fill="#7a2e2e" stroke-width="4" display="none"/>
       <circle cx="170" cy="456" r="8" fill="#ffb3b3" stroke="none" opacity=".7"/><circle cx="262" cy="456" r="8" fill="#ffb3b3" stroke="none" opacity=".7"/>
+      </g>
     </g>
     <g id="palArm" stroke="#2b2b3a" stroke-linecap="round" stroke-linejoin="round">
       <path d="M172 548Q118 600 112 690" fill="none" stroke-width="24"/><path d="M172 548Q118 600 112 690" fill="none" stroke="#2fa7a0" stroke-width="15"/>
@@ -367,18 +369,34 @@ let AC = null, SND = null;
 let S_muted = false;
 const sfx = (n, a) => { if (SND) SND.sfx(n, a); };
 
+/* ---------- what he says: random lines, never the same one twice in a row ---------- */
+const bags = {};
+function pick(pool, vars) {
+  const L = (C.lines && C.lines[pool]) || [];
+  if (!L.length) return '';
+  let b = bags[pool];
+  if (!b || !b.left.length) {
+    const left = L.map((_, i) => i); for (let i = left.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [left[i], left[j]] = [left[j], left[i]]; }
+    if (b && left.length > 1 && left[left.length - 1] === b.last) left.unshift(left.pop());   // do not repeat the line he just said
+    b = bags[pool] = { left, last: b ? b.last : -1 };
+  }
+  const i = b.left.pop(); b.last = i;
+  let t = L[i];
+  if (vars) t = t.replace(/\{(\w+)\}/g, (m, k) => { let v = String(vars[k] == null ? '' : vars[k]); if (k === 'name' && v.length > 14) v = v.slice(0, 13) + '\u2026'; return v; });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 /* ---------- speech bubble ---------- */
 const bubble = $('#bubble');
-function say(text, ms = 2500) { S.bubbleText = text; S.bubbleUntil = performance.now() + ms; S.talkUntil = performance.now() + Math.min(ms, 1600); }
+function say(text, ms = 2500) { S.bubbleText = text; S.bubbleUntil = performance.now() + ms; }
 function updateBubble(now) {
   let want = '';
   if (now < S.bubbleUntil) want = S.bubbleText;
   else if (isIdle()) {
-    const lines = C.idleLines && C.idleLines.length ? C.idleLines : [''];
-    if (now > S.idleSwap) { S.idleSwap = now + 6000; S.idleIdx = (S.idleIdx + 1) % lines.length; }
-    want = lines[S.idleIdx % lines.length];
+    if (now > S.idleSwap) { S.idleSwap = now + 6500; S.idleN = (S.idleN || 0) + 1; S.idleLine = S.idleN % 3 === 1 ? C.idleMain : pick('idle'); }   // every third idle line is the Rose call
+    want = S.idleLine || C.idleMain;
   }
-  if (want !== S.shown) { S.shown = want; if (want) { bubble.textContent = want; bubble.classList.add('on'); if (SND) SND.babble(want, 1.6); } else bubble.classList.remove('on'); }
+  if (want !== S.shown) { S.shown = want; if (want) { bubble.textContent = want; bubble.classList.add('on'); S.talk = { t0: now, plan: window.talkPlan ? talkPlan(want) : [] }; if (SND) SND.babble(S.talk.plan); } else bubble.classList.remove('on'); }
 }
 
 /* ---------- banners ---------- */
@@ -461,6 +479,7 @@ function onGift(g) {
   const cnt = Math.max(1, +g.count || 1); S.totalCoins += coins * cnt;
   plusPop('+' + cnt + ' ' + giftIcon(g.giftName, coins) + (g.giftName ? ' ' + g.giftName : '') + (coins > 1 ? ' (' + (coins * cnt).toLocaleString() + ')' : ''), coins >= 100 ? 'gold' : 'pink');
   sfx(tier ? (coins >= 10000 ? 'huge' : 'big') : coins >= 10 ? 'gift' : 'pling');
+  if (tier) react('big'); else if (coins >= 10) react('surprise');
   if (tier) res.rain = false;                       // big gifts start their own, longer rain below
   handleResult(res);
   if (tier && g.userId) {
@@ -494,7 +513,7 @@ function onFollow(m) {
   const nick = m.nickname || 'friend';
   plusPop('+1 \u{1F49B} follow', 'pink'); sfx('chime');
   banner(m, `&#128151; <b>${esc(nick)}</b> followed &mdash; thank you!`);
-  say(`Thank you, ${nick}!`, 2600);
+  say(pick('follow', { name: nick }), 2600); react('cheer');
   const now = performance.now();
   if (!S.painting && !S.current && !S.armOverride) S.armOverride = { until: now + 1900, get: (t) => ({ x: 330 + Math.sin(t / 110) * 38, y: 300 + Math.cos(t / 220) * 10 }) };   // he only waves when he is not busy painting
   for (let i = 0; i < 14; i++) addHeart(rand(450, 690), rand(380, 520));
@@ -507,9 +526,9 @@ const drops = [], bits = [], sparks = [], hearts = [], stars = [];
 const nightEl = $('#night');
 const rainText = $('#rainText');
 function startRain(seconds, label) {
-  const now = performance.now(), add = (seconds || C.rain.seconds) * 1000;
+  const now = performance.now(), add = (seconds || C.rain.seconds) * 1000, wasRaining = raining();
   S.rainUntil = Math.min(Math.max(S.rainUntil, now) + add, now + Math.max(C.rain.maxSeconds * 1000, add));
-  rainText.textContent = label || 'COLOR RAIN!'; sfx('rain');
+  rainText.textContent = label || 'COLOR RAIN!'; sfx('rain'); if (!wasRaining) { say(pick('rain'), 1800); react('cheer'); }
   rainText.classList.remove('show'); void rainText.offsetWidth; rainText.classList.add('show');
 }
 function addHeart(x, y) { hearts.push({ x, y, vx: rand(-30, 30), vy: rand(-120, -70), life: 1.6, ch: Math.random() > .3 ? '❤' : '\u{1F496}', s: rand(22, 36) }); }
@@ -560,18 +579,51 @@ function ik(s, h, l1, l2) {
   return { e: { x: s.x + l1 * Math.cos(a + al), y: s.y + l1 * Math.sin(a + al) }, h };
 }
 let brushColor = '#2a2a33';
+/* ---------- liveliness: talking mouth, nods, hops, surprise ---------- */
+function talkEnv(now) {   // how open his mouth is right now, from the same syllable plan that makes the sound
+  const T = S.talk; if (!T || !T.plan.length) return null;
+  const el = (now - T.t0) / 1000, last = T.plan[T.plan.length - 1];
+  if (el > last.t + last.len + 0.12) return null;
+  let m = 0;
+  for (const b of T.plan) { const k = (el - b.t) / (b.len * 1.3); if (k >= 0 && k < 1) m = Math.max(m, Math.sin(k * Math.PI) * b.amp); }
+  return { m };
+}
+function react(kind) {   // jump for joy / surprise (smaller while he is mid-stroke so the brush stays on the paper)
+  const now = performance.now(), busy = !!S.painting;
+  if (S.hop && now < S.hop.t0 + S.hop.dur * 0.6) return;
+  const h = (kind === 'big' ? 44 : kind === 'surprise' ? 16 : 26) * (busy ? 0.5 : 1);
+  S.hop = { t0: now, dur: kind === 'big' ? 700 : 520, h };
+  if (kind !== 'cheer') S.surprise = now + (kind === 'big' ? 1100 : 600);
+  sfx(kind === 'cheer' ? 'boing' : 'gasp'); if (kind !== 'cheer') setTimeout(() => sfx('boing'), 120);
+}
+const pHead = $('#pHead'), browL = $('#browL'), browR = $('#browR');
 function drawPainter(dt, now) {
   const excited = raining();
-  const bob = Math.sin(S.t * (excited ? 4.5 : 2.2)) * (excited ? 4 : 3);
-  pBody.setAttribute('transform', `translate(0 ${bob.toFixed(2)})`);
-  palArm.setAttribute('transform', `rotate(${(Math.sin(S.t * 1.3) * 2).toFixed(2)} 172 548) translate(0 ${bob.toFixed(2)})`);
+  const env = talkEnv(now), talking = !!env, m = env ? env.m : 0;
+  let hopY = 0, sq = 0;
+  if (S.hop) { const k = (now - S.hop.t0) / S.hop.dur; if (k >= 1) S.hop = null; else { hopY = -S.hop.h * 4 * k * (1 - k); sq = k < 0.12 ? -0.05 * (1 - k / 0.12) : k > 0.88 ? -0.05 * ((k - 0.88) / 0.12) : 0.035 * Math.sin(k * Math.PI); } }
+  const bob = Math.sin(S.t * (excited ? 4.5 : 2.2)) * (excited ? 4 : 3) + hopY + (talking ? m * 2 : 0);
+  const breathe = 1 + Math.sin(S.t * 2) * 0.008 + sq;   // gentle breathing, squash and stretch on a hop
+  pBody.setAttribute('transform', `translate(0 ${bob.toFixed(2)}) translate(215 955) scale(${(2 - breathe).toFixed(4)} ${breathe.toFixed(4)}) translate(-215 -955)`);
+  palArm.setAttribute('transform', `rotate(${(Math.sin(S.t * 1.3) * 2 + (talking ? Math.sin(S.t * 11) * m * 5 : 0)).toFixed(2)} 172 548) translate(0 ${bob.toFixed(2)})`);   // the palette hand gestures while he talks
   S.blinkAt -= dt; if (S.blinkAt < 0) { S.blink = 0.14; S.blinkAt = rand(2, 5); }
   const lid = S.blink > 0 ? 28 : 0; S.blink -= dt; lidL.setAttribute('height', lid); lidR.setAttribute('height', lid);
+  const surprised = now < (S.surprise || 0), thinking = !!S.thinking;
+  // head: nods on each syllable, tilts while thinking, tips back when surprised
+  const tilt = (thinking ? 6 : 0) + (surprised ? -4 : 0) + Math.sin(S.t * 0.9) * 1.2 + (talking ? Math.sin(S.t * 8) * 1.6 * m : 0);
+  pHead.setAttribute('transform', `translate(0 ${(talking ? m * 3 : 0) - (surprised ? 3 : 0)}) rotate(${tilt.toFixed(2)} 215 490)`);
+  // eyebrows: pop up on stressed syllables, high when surprised, one raised while thinking
+  const lift = (surprised ? 9 : 0) + (talking ? m * 3.5 : 0);
+  browL.setAttribute('transform', `translate(0 ${(-lift + (thinking ? 2 : 0)).toFixed(1)})`); browR.setAttribute('transform', `translate(0 ${(-lift - (thinking ? 8 : 0)).toFixed(1)})`);
+  if (surprised) { pupL.setAttribute('r', 4.5); pupR.setAttribute('r', 4.5); } else { pupL.setAttribute('r', 6.5); pupR.setAttribute('r', 6.5); }
   const dx = S.arm.x - 215, dy = S.arm.y - 430, len = Math.hypot(dx, dy) || 1, k = Math.min(6, len / 30);
-  pupL.setAttribute('cx', 192 + dx / len * k); pupL.setAttribute('cy', 430 + dy / len * k * 0.8);
-  pupR.setAttribute('cx', 240 + dx / len * k); pupR.setAttribute('cy', 430 + dy / len * k * 0.8);
-  const open = now < S.talkUntil || excited;
-  mouthO.setAttribute('display', open ? 'inline' : 'none'); mouthS.setAttribute('display', open ? 'none' : 'inline');
+  const wob = S.current || S.painting ? 0 : 1.6;   // when idle his eyes wander about
+  pupL.setAttribute('cx', 192 + dx / len * k + Math.sin(S.t * 0.8) * wob * 2); pupL.setAttribute('cy', 430 + dy / len * k * 0.8 + Math.sin(S.t * 1.3) * wob);
+  pupR.setAttribute('cx', 240 + dx / len * k + Math.sin(S.t * 0.8) * wob * 2); pupR.setAttribute('cy', 430 + dy / len * k * 0.8 + Math.sin(S.t * 1.3) * wob);
+  // mouth: opens and closes with every syllable of what he says
+  const mo = talking ? m : surprised ? 1 : excited ? 0.55 + 0.45 * Math.sin(S.t * 14) : 0;
+  if (mo > 0.12) { mouthO.setAttribute('display', 'inline'); mouthS.setAttribute('display', 'none'); mouthO.setAttribute('rx', (8 + mo * 6).toFixed(1)); mouthO.setAttribute('ry', (3 + mo * 13).toFixed(1)); mouthO.setAttribute('cy', (466 + mo * 4).toFixed(1)); }
+  else { mouthO.setAttribute('display', 'none'); mouthS.setAttribute('display', 'inline'); }
   const sh = { x: 255, y: 545 + bob }, tip = S.arm, H = { x: tip.x - 34, y: tip.y + 30 };
   const r = ik(sh, H, ARM_LEN, ARM_LEN), d = `M${sh.x} ${sh.y}L${r.e.x.toFixed(1)} ${r.e.y.toFixed(1)}L${r.h.x.toFixed(1)} ${r.h.y.toFixed(1)}`;
   armO.setAttribute('d', d); armI.setAttribute('d', d);
@@ -585,7 +637,6 @@ function drawPainter(dt, now) {
 /* ---------- main sequence ---------- */
 const nameTag = $('#nametag'), paperEl = $('#paper'), refPhoto = $('#refPhoto'), refImg = $('#refImg');
 placeC(paperEl, 495, 495, 290, 290); placeC(nameTag, 520, 709, 200, 42); placeC(refPhoto, 582, 278, 124, 146);
-const quips = ['Hold still!', 'Ooh, nice!', 'Looking good!', 'Almost there…', 'What a face!'];
 const DABS = [{ x: 50, y: 744, c: '#2a2a33', n: 'ink' }, { x: 55, y: 732, c: '#8a8a94', n: 'grey' }, { x: 70, y: 723, c: '#ff5c5c', n: 'red' }, { x: 90, y: 720, c: '#ff9f43', n: 'orange' }, { x: 128, y: 744, c: '#ffd23f', n: 'yellow' }, { x: 55, y: 756, c: '#7bd88f', n: 'green' }, { x: 70, y: 765, c: '#4d96ff', n: 'blue' }, { x: 90, y: 768, c: '#b388ff', n: 'purple' }, { x: 110, y: 765, c: '#8a5a3c', n: 'brown' }, { x: 125, y: 756, c: '#f2c4a0', n: 'skin tone' }, { x: 128, y: 731, c: '#ff8fb3', n: 'pink' }];
 const rgbOf = (c) => { if (c[0] === '#') { const v = parseInt(c.length === 4 ? c.slice(1).replace(/./g, '$&$&') : c.slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; } return (c.match(/\d+/g) || [0, 0, 0]).slice(0, 3).map(Number); };
 const hsl = (c) => { const [r, g, b] = rgbOf(c).map((v) => v / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; if (!d) return [0, 0, l]; const sat = d / (1 - Math.abs(2 * l - 1)); let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(h * 60 + 360) % 360, sat, l]; };
@@ -599,7 +650,7 @@ const nearestDab = (c) => {   // the swatch a painter would reach for to mix thi
   if (l < 0.16) return DAB.ink;
   let best = HUE_DABS[0][1], bd = 999; for (const [hh, d] of HUE_DABS) { const e = Math.min(Math.abs(h - hh), 360 - Math.abs(h - hh)); if (e < bd) { bd = e; best = d; } } return best;
 };
-const dipQuip = (n) => [`Need more ${n}!`, `Mmm, ${n}!`, `A little ${n}\u2026`, 'Dip dip dip!'][(Math.random() * 4) | 0];
+const dipQuip = (n) => pick('dip', { color: n });
 const dipGap = () => { const e = (C.dip && C.dip.everySeconds) || [7, 14]; return rand(e[0], e[1]) * 1000; };
 function startDip(now, pa) {   // pause mid-stroke, dunk the brush in the palette, then carry on exactly where it stopped
   const back = tipAt(pa.p, pa.prep), pp = Math.min(0.999, pa.p + 0.03), need = tipAt(pp, pa.prep).c, d = pp < P1 ? DABS[0] : pp < P2 ? DABS[1] : nearestDab(need), dur = ((C.dip && C.dip.seconds) || 2.4) * 1000;   // dips the colour the next strokes actually need
@@ -637,7 +688,7 @@ function hangRandom() {
 async function ripOff(e) {
   const thumb = makeThumb();
   S.armOverride = { until: Infinity, get: () => ({ x: 640, y: 356 }) };
-  await sleep(500); sfx('rip');
+  await sleep(500); sfx('rip'); say(pick('rip'), 1500);
   const c0 = L2S(495, 495), cx0 = c0.x, cy0 = c0.y;
   const f = document.createElement('div'); f.className = 'flyer'; f.innerHTML = `<img src="${thumb}" alt="">`;
   f.style.left = (cx0 - 145) + 'px'; f.style.top = (cy0 - 145) + 'px'; stage.appendChild(f);
@@ -670,24 +721,24 @@ async function ripOff(e) {
 }
 async function think() {   // the painter studies the photo for a few seconds before the first stroke
   const secs = C.thinkSeconds == null ? 4 : C.thinkSeconds; if (secs <= 0) return;
-  const lines = C.thinkLines && C.thinkLines.length ? C.thinkLines : ['Hmm\u2026'];
-  refPhoto.classList.add('scan');
+  const lines = [pick('think'), pick('think'), pick('think')];
+  refPhoto.classList.add('scan'); S.thinking = true;
   S.armOverride = { until: Infinity, get: (t) => ({ x: 575 + Math.sin(t / 420) * 14, y: 300 + Math.cos(t / 530) * 10 }) };   // brush hovers over the photo
   const each = secs * 1000 / lines.length;
   for (const l of lines) { say(l, each + 150); await sleep(each); }
-  refPhoto.classList.remove('scan'); S.armOverride = null;
+  refPhoto.classList.remove('scan'); S.armOverride = null; S.thinking = false;
 }
 async function runPortrait(e) {
   S.current = e; nameTag.textContent = e.nickname; nameTag.style.opacity = 1;
   const src = avatarSrc(e.avatarUrl, e.nickname);
   refImg.onerror = () => { refImg.onerror = null; refImg.src = fakeAvatar(e.nickname); };
   refImg.src = src; refPhoto.classList.add('on');
-  say(e.big ? 'WOW! A masterpiece!' : 'Hmm…', 1400); await sleep(1300);
+  say(e.big ? pick('big') : pick('intro', { name: e.nickname }), 1400); react(e.big ? 'big' : 'cheer'); await sleep(1300);
   let img; try { img = await loadImg(src); } catch (err) { img = await loadImg(fakeAvatar(e.nickname || 'x')); }
   const prep = prepare(img);
   await think();
   await paintRun(prep);
-  say('Done!', 1800); sfx('tada'); await sleep(1600);
+  say(pick('done', { name: e.nickname }), 1800); sfx('tada'); setTimeout(() => sfx('applause'), 350); react('cheer'); await sleep(1600);
   await ripOff(e);
   refPhoto.classList.remove('on'); nameTag.style.opacity = 0;
   await sleep(600);
@@ -717,7 +768,7 @@ function tick(now) {
       compose(pa.prep, pa.p);
       const t = tipAt(pa.p, pa.prep); tgt = t; brushColor = (S.dipTint && now < S.dipTint.until) ? S.dipTint.c : t.c; kf = 34;
       const ts = L2S(t.x, t.y); if (Math.random() < (raining() ? .5 : .15)) sparks.push({ x: ts.x, y: ts.y, vx: rand(-60, 60), vy: rand(-120, -40), col: t.c, life: .45, r: rand(2, 4) });
-      if (now > pa.quipAt) { say(quips[(Math.random() * quips.length) | 0], 1800); pa.quipAt = now + rand(6000, 9000); }
+      if (now > pa.quipAt) { say(pick('quips'), 1800); pa.quipAt = now + rand(6000, 9000); }
     }
   }
   if (!tgt) tgt = S.current ? { x: 500, y: 650 } : { x: 470 + Math.sin(S.t * 0.9) * 28, y: 610 + Math.sin(S.t * 1.7) * 10 };
@@ -729,6 +780,7 @@ function tick(now) {
   }
   drawPainter(dt, now); updateBubble(now); updateFx(dt);
   const night = now < (S.nightUntil || 0) ? '1' : '0'; if (nightEl.style.opacity !== night) nightEl.style.opacity = night;
+  if (SND && (C.sound || {}).ambient !== false && now > (S.nextChirp || (S.nextChirp = now + 6000))) { S.nextChirp = now + rand(9000, 22000); if (!S.talk || !talkEnv(now)) sfx('chirp'); }
   if (now > S.nextGallery) { S.nextGallery = now + rand(C.hang.galleryEverySeconds[0], C.hang.galleryEverySeconds[1]) * 1000; if (S.hangs < 2) hangRandom(); }
   requestAnimationFrame(tick);
 }

@@ -59,6 +59,9 @@ In this local mode the "Try gifts" box also works on your real overlay.
 ### Mobile or Windows
 The website has a **Mobile / Windows** switch at the top. Windows makes a link ending in `&mode=windows` that fills a wide 16:9 screen (LIVE Studio or OBS at 1920 x 1080) with matching sky and ground at the sides. Mobile gives the plain portrait link. TikTok's phone app has no place to add a web overlay link, as far as I know, so streaming with the painter needs a PC.
 
+### What he says and how he moves
+He says things at random from about 180 lines in `lines` in `overlay/config.js` (idle chatter, hello to the person being painted, thinking, painting comments, brush dips, done, follow thanks, rain, tearing the paper off). Edit, add or remove lines freely; `{name}` is the viewer and `{color}` the paint colour. He does not repeat a line until he has used them all, and every third idle line is the Rose call. His mouth opens and closes with each syllable of what he says, his head nods, eyebrows pop, the palette hand gestures, he blinks, breathes and looks around, thinks with a tilted head, and jumps (with a boing) for gifts, follows, Color Rain and finished paintings.
+
 ### Sound
 Music, effects and the painter's "tu-tu-tu" voice are generated in the browser (no audio files). Opened from the website's **Open overlay window** button, or as an OBS browser source, the sound starts by itself. If you paste the link straight into a browser tab, the browser blocks sound until a click, so the overlay shows a small "Click here once to turn the sound on" button. Press **M** to mute. Add `&sound=0` to the link to turn everything off, or `&music=0`, `&sfx=0`. Volumes and on/off are in `sound` in `overlay/config.js`. For viewers to hear it, the audio of that window/tab has to be captured by whatever shares it (sharing a Chrome tab with "share tab audio", or OBS capturing browser audio); I could not test how TikTok LIVE Studio's Link source handles audio.
 
