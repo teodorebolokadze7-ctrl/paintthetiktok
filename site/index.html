@@ -45,6 +45,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 8px;bord
 .frame.win{width:560px;height:315px;border-width:6px;border-radius:12px}
 .frame{max-width:100%}
 .frame{width:360px;height:640px;border:8px solid #23222b;border-radius:28px;overflow:hidden;background:#222;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.linkbtn{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
 .frame iframe{width:100%;height:100%;border:0;display:block}
 .phone p{margin:10px 4px 0;text-align:center}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
@@ -96,7 +97,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 8px;bord
         <li><b>TikTok LIVE Studio:</b> Sources <b>+</b> &rarr; <b>Link</b> &rarr; paste your link (the Windows link fills a wide screen).</li>
         <li><b>OBS:</b> add a <b>Browser</b> source, paste your link, size <b>1920 &times; 1080</b>.</li>
         <li><b>Screen share:</b> press <b>Open overlay window</b>, then capture that window.</li>
-        <li><b>Sound:</b> music, effects and his voice start by themselves when you use <b>Open overlay window</b> or an OBS browser source. If a browser blocks them, a small button asks for one click. Press <b>M</b> to mute. Viewers only hear it if the window's or tab's audio is shared too; add <code>&amp;sound=0</code> to the link to turn it off.</li>
+        <li><b>Sound:</b> music, effects and his voice start by themselves when you use <b>Open overlay window</b> or an OBS browser source (the preview here is silent so you never hear two painters). If a browser blocks them, a small button asks for one click. Press <b>M</b> to mute. Viewers only hear it if the window's or tab's audio is shared too; add <code>&amp;sound=0</code> to the link to turn it off.</li>
 
       </ol>
       <ol class="steps" id="stepsphone" hidden>
@@ -140,7 +141,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td{padding:6px 8px;bord
 
   <aside class="phone">
     <div class="frame"><iframe id="pv" title="Overlay preview" allow="autoplay"></iframe></div>
-    <p class="small" id="pvcap">Preview with fake viewers</p>
+    <p class="small"><span id="pvcap">Preview with fake viewers</span> &middot; <button type="button" id="pvsnd" class="linkbtn">&#128263; Preview is silent (click to hear)</button></p>
   </aside>
 </main>
 <div class="toast" id="toast" role="status"></div>
@@ -206,11 +207,11 @@ let live = '';
 let device = 'windows';
 try { const q = new URLSearchParams(location.search).get('device') || localStorage.getItem('painter.device'); device = q === 'phone' || q === 'windows' ? q : (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'phone' : 'windows'); } catch (e) {}
 const modeQ = () => (device === 'windows' ? '&mode=windows' : '');
-let which = 'demo';
+let which = 'demo', pvSound = false;
 function setPreview(w) {
   which = w || which;
   const demo = which === 'demo';
-  $('#pv').src = '/overlay/?panel=0&u=' + encodeURIComponent(demo ? demoRoom : live) + modeQ();
+  $('#pv').src = '/overlay/?panel=0&u=' + encodeURIComponent(demo ? demoRoom : live) + modeQ() + (pvSound ? '' : '&sound=0&hint=0');   // the preview is silent by default so you never hear two painters at once
   $('#tabdemo').setAttribute('aria-pressed', demo); $('#tablive').setAttribute('aria-pressed', !demo);
   $('#pvcap').textContent = demo ? 'Preview with fake viewers' : 'Live preview of @' + live;
 }
@@ -225,6 +226,7 @@ function setDevice(d) { device = d; try { localStorage.setItem('painter.device',
 $('#devphone').addEventListener('click', () => setDevice('phone'));
 $('#devwin').addEventListener('click', () => setDevice('windows'));
 $('#tabdemo').addEventListener('click', () => setPreview('demo'));
+$('#pvsnd').addEventListener('click', () => { pvSound = !pvSound; $('#pvsnd').innerHTML = pvSound ? '&#128266; Preview sound on (click to mute)' : '&#128263; Preview is silent (click to hear)'; setPreview(); });
 $('#tablive').addEventListener('click', () => { if (live) setPreview('live'); });
 applyDevice();
 

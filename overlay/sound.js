@@ -114,6 +114,21 @@
       },
       whoosh(t) { noise(t, 0.8, { f0: 350, f1: 1900, q: 0.7, vol: 0.2, attack: 0.3 }); },
       tada(t) { arp([72, 76, 79], t, 0.1, { vol: 0.22, type: 'triangle', len: 0.2 }); [72, 76, 79, 84].forEach((m) => tone(mtof(m), t + 0.34, 1.0, { type: 'triangle', vol: 0.15 })); tone(mtof(96), t + 0.34, 0.6, { vol: 0.07 }); },
+      raspberry(t) {   // pbbbbt
+        const g = noise(t, 0.55, { type: 'lowpass', f0: 900, vol: 0.001, q: 2 }).gain; g.cancelScheduledValues(t); g.setValueAtTime(0.0001, t);
+        for (let i = 0; i < 24; i++) g.linearRampToValueAtTime(i % 2 ? 0.05 : 0.3, t + i * 0.022);
+        g.exponentialRampToValueAtTime(0.0001, t + 0.58);
+        tone(110, t, 0.5, { to: 85, type: 'sawtooth', vol: 0.05 });
+      },
+      smack(t) { tone(1000, t, 0.06, { to: 260, vol: 0.3 }); noise(t, 0.04, { type: 'highpass', f0: 4000, vol: 0.12 }); tone(mtof(96), t + 0.08, 0.2, { vol: 0.06 }); },
+      wobble(t) {   // dizzy: wobbly falling whistle
+        const o = ctx.createOscillator(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
+        o.frequency.setValueAtTime(900, t); o.frequency.exponentialRampToValueAtTime(320, t + 1.1); l.frequency.value = 9; lg.gain.value = 50; l.connect(lg); lg.connect(o.frequency);
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+        o.connect(g); g.connect(sfxBus); o.start(t); l.start(t); o.stop(t + 1.2); l.stop(t + 1.2);
+      },
+      pfft(t) { noise(t, 0.25, { f0: 3000, f1: 1200, q: 1, vol: 0.2, attack: 0.005 }); tone(500, t, 0.18, { to: 150, vol: 0.12, type: 'triangle' }); },
+      squeak(t) { tone(1400, t, 0.1, { to: 2200, vol: 0.12 }); tone(1800, t + 0.12, 0.1, { to: 1200, vol: 0.1 }); },
       boing(t) { tone(180, t, 0.28, { to: 640, vol: 0.3, type: 'triangle' }); tone(360, t + 0.02, 0.26, { to: 1100, vol: 0.1 }); },   // a hop
       gasp(t) { noise(t, 0.18, { f0: 1200, f1: 3200, q: 1.4, vol: 0.16, attack: 0.05 }); tone(700, t + 0.1, 0.12, { to: 1250, vol: 0.18 }); },   // surprise
       applause(t) { for (let i = 0; i < 26; i++) noise(t + i * 0.035 + rnd(0, 0.03), 0.04, { f0: rnd(1800, 4200), q: 0.8, vol: rnd(0.04, 0.11), attack: 0.002 }); },
@@ -121,8 +136,33 @@
       thunk(t) { tone(140, t, 0.16, { to: 60, vol: 0.4 }); noise(t, 0.05, { f0: 900, vol: 0.1 }); },
       rain(t) { noise(t, 1.1, { f0: 900, f1: 6000, q: 0.6, vol: 0.14, attack: 0.5 }); arp([72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96], t, 0.06, { vol: 0.2, len: 0.35 }); },
     };
+    /* ----- your own sound files: when a file is set for a name it is played instead of the generated sound ----- */
+    const samples = {};
+    function playSample(name) {
+      const sm = samples[name], src = ctx.createBufferSource(), g = ctx.createGain();
+      src.buffer = sm.buf; if (sm.rate && sm.rate !== 1) src.playbackRate.value = sm.rate * (1 + rnd(-0.03, 0.03));
+      g.gain.value = sm.gain == null ? 1 : sm.gain; src.connect(g); g.connect(sfxBus); src.start();
+    }
+    async function loadSamples(map, base) {
+      let n = 0;
+      for (const [name, v] of Object.entries(map || {})) {
+        const spec = typeof v === 'string' ? { url: v } : v || {};
+        try {
+          const r = await fetch((base || '') + spec.url); if (!r.ok) continue;
+          const buf = await ctx.decodeAudioData(await r.arrayBuffer());
+          if (name === 'music') {   // a music file replaces the generated waltz
+            clearInterval(timer); timer = 1; const src = ctx.createBufferSource(), g = ctx.createGain();
+            src.buffer = buf; src.loop = true; g.gain.value = spec.gain == null ? 1 : spec.gain; src.connect(g); g.connect(musicBus); src.start(); n++; continue;
+          }
+          samples[name] = { buf, gain: spec.gain, rate: spec.rate }; n++;
+        } catch (e) { console.warn('sound file not loaded:', name, e && e.message); }
+      }
+      return n;
+    }
     function sfx(name, arg) {
-      if (!opt.sfx || !live() || !FX[name]) return;
+      if (!opt.sfx || !live()) return;
+      if (samples[name]) { if (name === 'pop' && limit('pop', 70)) return; playSample(name); return; }
+      if (!FX[name]) return;
       if (name === 'pop' && limit('pop', 70)) return;
       if (name === 'boop' && limit('boop', 400)) return;
       if (name === 'boing' && limit('boing', 250)) return;
@@ -179,7 +219,7 @@
     function setVolumes(m, s) { musicBus.gain.value = m * 0.5; sfxBus.gain.value = s; }
 
     return {
-      babble, sfx, brush, startMusic, setVolumes,
+      babble, sfx, brush, startMusic, setVolumes, loadSamples, _samples: samples,
       setRain(on) { rain = !!on; },
       stop() { clearInterval(timer); timer = 0; },
       // for tests / previews: schedule `seconds` of music (and nothing else) into an OfflineAudioContext

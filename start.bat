@@ -29,7 +29,7 @@ echo.
 echo Starting for @%NAME% ... keep this window open while you are LIVE.
 echo Your overlay link: http://127.0.0.1:3000/overlay/?u=%NAME%
 echo.
-node bridge.js %NAME% --open
+node bridge.js %NAME% --open --window
 echo.
 echo The painter stopped. Read the message above.
 pause

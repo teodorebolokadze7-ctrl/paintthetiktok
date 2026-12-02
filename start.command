@@ -14,5 +14,5 @@ if [ ! -s apikey.txt ] && [ -z "$EULER_API_KEY" ]; then
 fi
 NAME=$(tr -d '@ \r\n' < username.txt)
 echo "Starting for @$NAME ... keep this window open while you are LIVE."
-node bridge.js "$NAME" --open
+node bridge.js "$NAME" --open --window
 echo; echo "The painter stopped. Read the message above."; read -n 1 -s -r -p "Press any key..."

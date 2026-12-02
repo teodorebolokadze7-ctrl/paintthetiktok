@@ -13,6 +13,17 @@ window.CONFIG = {
     follow: ["Thank you, {name}!", "{name} followed! Yay!", "A new friend: {name}!", "Welcome to the family, {name}!", "{name}, you're the best!", "Aww, thanks {name}!", "You're a star, {name}!", "Hello new friend, {name}!", "{name} joined the art club!", "Thanks for following, {name}!", "My heart! Thank you, {name}!", "Merci, {name}!", "Grazie, {name}!", "Hooray for {name}!", "{name}, you made my day!"],
     rain: ["COLOR RAIN! Paint faster!", "Rainbow time!", "It's raining paint!", "Faster, faster!", "Wheee, colours!", "Paint is falling!", "My brush is on fire!", "Speed painting!", "Rainbow rush!", "Umbrella? No! Brush!", "Colour storm!", "Splash splash!"],
     rip: ["Rip! Off it goes!", "Whee, fly away!", "Hang it high!", "To the sky!", "Up, up and away!", "Swing, little painting!", "Gallery time!", "Off to the sky gallery!", "Rrrrip!", "Look at it swing!"],
+    gift10: ["Ooh, a {gift}! Thank you, {name}!", "{name} is fancy!", "Skipping ahead, {name}!", "A {gift}? You spoil me!", "Look at {name}, living large!", "{name}, you're on a roll!", "Ooh la la, {gift}!", "Big spender {name}!", "Thanks {name}, mwah!", "That's the good stuff, {name}!"],
+    gift100: ["WOW {name}! A {gift}?!", "{name}, you shouldn't have!", "Is it my birthday?!", "{name} is rich! Hooray!", "That's a lot of coins, {name}!", "Fancy fancy {name}!", "Oh my goodness, {name}!", "{name}, I'm blushing!", "Sparkly! Thank you, {name}!", "You treat me too well, {name}!", "Look at this big spender!", "Cha-ching! Thanks, {name}!", "{name}, are you a king?!", "I'm going to frame this one!"],
+    gift1000: ["A GALAXY?! {name}!!", "{name}, you're out of this world!", "Stars! So many stars!", "I can't believe it, {name}!", "Best day EVER, {name}!", "{name} is a legend!", "I need to sit down… thanks {name}!", "My beret just flew off!", "Royalty! {name} is royalty!", "{name}, I love you!", "Galaxy! Galaxy! Galaxy!", "Somebody call my mum!", "I'm painting you in gold, {name}!", "Is this real life, {name}?!"],
+    gift10000: ["THE UNIVERSE?! {name}!!!", "I'm speechless! Almost.", "{name}, you broke my brain!", "Everyone bow to {name}!", "I'll paint you a thousand times!", "{name} owns the universe!", "I'm crying paint!", "Hall of fame: {name}!", "I can't feel my brush!", "Tell the world about {name}!", "Marry me, {name}! …kidding!", "The whole sky is yours, {name}!", "I'll never wash this brush!", "{name}, you're my hero!"],
+    taste: ["Mmm, tastes like {color}?", "Blegh! Not food!", "Yum! …no. Yuck.", "Tastes purple. I think.", "Just checking the flavour!", "Mmm, crunchy!", "Don't tell anyone!", "Quality control!", "Hmm, needs salt.", "Delicious art!"],
+    silly_tongue: ["Blehhh!", "Pbbbt!", "Nyeh nyeh!", "Hehehe!", "Bleh!", "Look, a tongue!"],
+    silly_cross: ["Can you see me?", "Boing, boing!", "Cross-eyed art!", "Whoa, double vision!"],
+    silly_dizzy: ["Whoaaa, dizzy!", "Round and round…", "The room is spinning!", "Wheee, wobbly!"],
+    silly_puff: ["Puff puff!", "Hamster mode!", "Hold your breath!", "Pfffft!"],
+    silly_kiss: ["Mwah!", "Kiss for you!", "Smooch!", "Mmm-mwah!", "Love you all!"],
+    silly_googly: ["Googly eyes!", "Eyes everywhere!", "Boing boing!", "Hehe, wiggle!"],
   },
 
   // Seconds to paint one portrait at normal speed.
@@ -23,7 +34,12 @@ window.CONFIG = {
 
   // Sound. Everything is generated in the browser (no files). Add ?sound=0 / ?music=0 / ?sfx=0 to the overlay address to switch parts off,
   // and press M in the overlay window to mute/unmute.
-  sound: { music: true, sfx: true, babble: true, ambient: true, musicVolume: 0.6, sfxVolume: 1 },
+  sound: {
+    music: true, sfx: true, babble: true, ambient: true, musicVolume: 0.6, sfxVolume: 1,
+    // Your own sound files (put them in overlay/sfx/). Example: { pling: "rose.mp3", music: "theme.mp3", boing: { url: "hop.wav", gain: 0.8 } }.
+    // Names you can set are listed in overlay/sfx/README.txt. Anything not listed keeps the generated sound.
+    files: {},
+  },
 
   // The line. Coin values are the gift's coin price.
   line: {

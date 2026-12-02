@@ -172,10 +172,10 @@ function startMock(room) {
 }
 
 /* ---------- HTTP ---------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4' };
 // Only fetch avatars from TikTok's image CDNs (so this can't be used as an open proxy).
 const AVATAR_HOSTS = /(^|\.)(tiktokcdn\.com|tiktokcdn-us\.com|tiktokcdn-eu\.com|tiktokv\.com|tiktokv\.us|ibytedtos\.com|byteimg\.com|ibyteimg\.com)$/i;
-const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' };
 const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', ...SEC }); res.end(JSON.stringify(obj)); };
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -302,6 +302,24 @@ function openBrowser(u) {
     else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [u], { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
   } catch {}
 }
+// A clean overlay window (no tabs or address bar) with sound allowed from the start. It uses its own browser profile because
+// Chrome/Edge ignore start-up flags when the browser is already running.
+function openOverlayWindow(url) {
+  const win = process.platform === 'win32', mac = process.platform === 'darwin', env = process.env;
+  const cands = process.env.BROWSER_EXE ? [process.env.BROWSER_EXE] : win ? [
+    `${env.ProgramFiles}\\Google\\Chrome\\Application\\chrome.exe`, `${env['ProgramFiles(x86)']}\\Google\\Chrome\\Application\\chrome.exe`, `${env.LOCALAPPDATA}\\Google\\Chrome\\Application\\chrome.exe`,
+    `${env['ProgramFiles(x86)']}\\Microsoft\\Edge\\Application\\msedge.exe`, `${env.ProgramFiles}\\Microsoft\\Edge\\Application\\msedge.exe`,
+  ] : mac ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'] : ['google-chrome', 'chromium', 'chromium-browser', 'microsoft-edge'];
+  const profile = path.join(env.LOCALAPPDATA || env.TMPDIR || '/tmp', 'PaintTheTiktokWindow');
+  const flags = ['--autoplay-policy=no-user-gesture-required', `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1000,640', `--app=${url}`];
+  const tryNext = (i) => {
+    if (i >= cands.length) { console.log('Could not find Chrome or Edge for the overlay window; opening it in your normal browser (click once to turn the sound on).'); return openBrowser(url); }
+    const exe = cands[i];
+    if ((win || mac) && !process.env.BROWSER_EXE && !fs.existsSync(exe)) return tryNext(i + 1);
+    try { spawn(exe, flags, { stdio: 'ignore', detached: true }).on('error', () => tryNext(i + 1)).unref(); } catch { tryNext(i + 1); }
+  };
+  tryNext(0);
+}
 server.listen(PORT, HOST, () => {
   const base = `http://${PUBLIC ? 'localhost' : '127.0.0.1'}:${PORT}`;
   console.log(`PaintTheTiktok ${PUBLIC ? '(public mode)' : '(local mode)'} listening on ${HOST}:${PORT}`);
@@ -309,6 +327,7 @@ server.listen(PORT, HOST, () => {
   const name = normName(args.find((a) => !a.startsWith('--')));
   if (name) { createRoom(name); console.log(`Overlay for @${name}:  ${base}/overlay/?u=${name}`); }
   if (args.includes('--open')) openBrowser(name ? `${base}/?u=${name}` : base);
+  if (args.includes('--window') && name) openOverlayWindow(`${base}/overlay/?u=${name}&mode=windows`);
   if (args.includes('--mock')) { const r = createRoom('demo-local'); if (r) { startMock(r); console.log(`Demo overlay:  ${base}/overlay/?u=demo-local`); } }
 });
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { for (const r of [...rooms.values()]) closeRoom(r); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 1500).unref(); });

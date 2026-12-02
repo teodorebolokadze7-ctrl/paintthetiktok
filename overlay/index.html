@@ -137,9 +137,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#15151c;font-family:"C
       <rect id="lidL" x="175" y="414" width="34" height="0" fill="#ffdcb8" stroke="none"/><rect id="lidR" x="223" y="414" width="34" height="0" fill="#ffdcb8" stroke="none"/>
       <path id="browL" d="M178 407Q192 399 206 407" fill="none" stroke-width="4"/><path id="browR" d="M226 407Q240 399 254 407" fill="none" stroke-width="4"/>
       <path d="M214 442q-7 11 5 13" fill="none" stroke-width="3"/>
+      <path id="tongue" d="M205 468h24v8q0 20-12 20t-12-20z" fill="#ff7a8a" stroke-width="3.5" display="none"/><path id="tongueLine" d="M217 474v14" stroke="#c4475a" stroke-width="2.5" fill="none" display="none"/>
       <path id="mouthS" d="M194 464Q216 482 240 464" fill="none" stroke-width="4"/>
       <ellipse id="mouthO" cx="217" cy="470" rx="12" ry="14" fill="#7a2e2e" stroke-width="4" display="none"/>
-      <circle cx="170" cy="456" r="8" fill="#ffb3b3" stroke="none" opacity=".7"/><circle cx="262" cy="456" r="8" fill="#ffb3b3" stroke="none" opacity=".7"/>
+      <circle id="cheekL" cx="170" cy="456" r="8" fill="#ffb3b3" stroke="none" opacity=".7"/><circle id="cheekR" cx="262" cy="456" r="8" fill="#ffb3b3" stroke="none" opacity=".7"/>
       </g>
     </g>
     <g id="palArm" stroke="#2b2b3a" stroke-linecap="round" stroke-linejoin="round">
@@ -359,12 +360,15 @@ let AC = null, SND = null;
     SND = createSound(AC, AC.destination, { music: on('music'), sfx: on('sfx'), babble: on('babble'), musicVolume: SC.musicVolume == null ? 0.6 : SC.musicVolume, sfxVolume: SC.sfxVolume == null ? 1 : SC.sfxVolume });
   } catch (e) { AC = SND = null; return; }
   SND.startMusic();
+  if (SC.files && Object.keys(SC.files).length) SND.loadSamples(SC.files, 'sfx/');   // your own sound files (see overlay/sfx/README.txt)
   const sync = () => { btn.style.display = AC.state === 'running' || qs.get('hint') === '0' ? 'none' : 'block'; };
   const unlock = () => { if (AC.state !== 'running') AC.resume().then(sync, sync); };
-  AC.onstatechange = sync; sync();
+  window.__audioLog = [[performance.now(), AC.state]]; AC.onstatechange = () => { window.__audioLog.push([performance.now(), AC.state]); sync(); }; sync();
   ['pointerdown', 'keydown', 'touchstart', 'click'].forEach((ev) => addEventListener(ev, unlock, { passive: true }));
   addEventListener('keydown', (e) => { if (e.key === 'm' && SND) { S_muted = !S_muted; SND.setVolumes(S_muted ? 0 : (SC.musicVolume == null ? 0.6 : SC.musicVolume), S_muted ? 0 : (SC.sfxVolume == null ? 1 : SC.sfxVolume)); } });
   unlock();
+  setInterval(() => { if (AC && AC.state !== 'running') AC.resume().catch(() => {}); }, 2000);   // keep trying: the moment the browser allows it, the sound starts
+  document.addEventListener('visibilitychange', unlock);
 })();
 let S_muted = false;
 const sfx = (n, a) => { if (SND) SND.sfx(n, a); };
@@ -388,7 +392,11 @@ function pick(pool, vars) {
 
 /* ---------- speech bubble ---------- */
 const bubble = $('#bubble');
-function say(text, ms = 2500) { S.bubbleText = text; S.bubbleUntil = performance.now() + ms; }
+function say(text, ms = 2500, mode) {   // mode 'gift': a thank-you for an expensive gift keeps the bubble for its whole time
+  const now = performance.now();
+  if (mode !== 'gift' && now < (S.bubbleLock || 0)) return;
+  S.bubbleText = text; S.bubbleUntil = now + ms; if (mode === 'gift') S.bubbleLock = now + ms;
+}
 function updateBubble(now) {
   let want = '';
   if (now < S.bubbleUntil) want = S.bubbleText;
@@ -480,6 +488,11 @@ function onGift(g) {
   plusPop('+' + cnt + ' ' + giftIcon(g.giftName, coins) + (g.giftName ? ' ' + g.giftName : '') + (coins > 1 ? ' (' + (coins * cnt).toLocaleString() + ')' : ''), coins >= 100 ? 'gold' : 'pink');
   sfx(tier ? (coins >= 10000 ? 'huge' : 'big') : coins >= 10 ? 'gift' : 'pling');
   if (tier) react('big'); else if (coins >= 10) react('surprise');
+  if (coins >= 10) {   // expensive gifts get their own thank-you lines (and a silly celebration)
+    const pool = coins >= 10000 ? 'gift10000' : coins >= 1000 ? 'gift1000' : coins >= 100 ? 'gift100' : 'gift10';
+    say(pick(pool, { name: g.nickname || 'friend', gift: g.giftName || 'gift' }), coins >= 1000 ? 3200 : 2600, 'gift');
+    setTimeout(() => startSilly(coins >= 10000 ? 'dizzy' : coins >= 1000 ? 'tongue' : coins >= 100 ? 'kiss' : 'googly', true), coins >= 1000 ? 1200 : 700);
+  }
   if (tier) res.rain = false;                       // big gifts start their own, longer rain below
   handleResult(res);
   if (tier && g.userId) {
@@ -596,7 +609,19 @@ function react(kind) {   // jump for joy / surprise (smaller while he is mid-str
   if (kind !== 'cheer') S.surprise = now + (kind === 'big' ? 1100 : 600);
   sfx(kind === 'cheer' ? 'boing' : 'gasp'); if (kind !== 'cheer') setTimeout(() => sfx('boing'), 120);
 }
-const pHead = $('#pHead'), browL = $('#browL'), browR = $('#browR');
+const pHead = $('#pHead'), browL = $('#browL'), browR = $('#browR'), tongue = $('#tongue'), tongueLine = $('#tongueLine'), cheekL = $('#cheekL'), cheekR = $('#cheekR');
+/* silly faces: tongue out, cross-eyed, dizzy, puffed cheeks, blown kiss, googly eyes */
+const SILLY = { tongue: [3, 1.6], blep: [2, 1.3], cross: [2, 1.5], dizzy: [1, 2.0], puff: [1, 1.4], kiss: [1, 1.3], googly: [2, 1.5] };
+function startSilly(kind, quiet) {
+  const now = performance.now();
+  if (!kind) { const bag = Object.entries(SILLY).flatMap(([k, [w]]) => Array(w).fill(k)); kind = bag[(Math.random() * bag.length) | 0]; }
+  S.silly = { kind, t0: now, until: now + SILLY[kind][1] * 1000 };
+  sfx({ tongue: 'raspberry', blep: 'raspberry', cross: 'squeak', dizzy: 'wobble', puff: 'squeak', kiss: 'smack', googly: 'boing' }[kind]);
+  if (kind === 'puff') setTimeout(() => sfx('pfft'), SILLY.puff[1] * 1000 - 150);
+  const pool = 'silly_' + (kind === 'blep' ? 'tongue' : kind);
+  if (!quiet && Math.random() < 0.5 && !S.painting) say(pick(pool), 1500);
+  else if (!quiet && Math.random() < 0.3) say(pick(pool), 1300);
+}
 function drawPainter(dt, now) {
   const excited = raining();
   const env = talkEnv(now), talking = !!env, m = env ? env.m : 0;
@@ -624,6 +649,31 @@ function drawPainter(dt, now) {
   const mo = talking ? m : surprised ? 1 : excited ? 0.55 + 0.45 * Math.sin(S.t * 14) : 0;
   if (mo > 0.12) { mouthO.setAttribute('display', 'inline'); mouthS.setAttribute('display', 'none'); mouthO.setAttribute('rx', (8 + mo * 6).toFixed(1)); mouthO.setAttribute('ry', (3 + mo * 13).toFixed(1)); mouthO.setAttribute('cy', (466 + mo * 4).toFixed(1)); }
   else { mouthO.setAttribute('display', 'none'); mouthS.setAttribute('display', 'inline'); }
+  // silly face overrides
+  const sf = S.silly && now < S.silly.until ? S.silly : null; if (S.silly && !sf) S.silly = null;
+  let showTongue = false; cheekL.setAttribute('r', 8); cheekR.setAttribute('r', 8);
+  if (sf) {
+    const kk = (now - sf.t0) / (sf.until - sf.t0), wig = Math.sin(S.t * 18);
+    if (sf.kind === 'tongue' || sf.kind === 'blep') {
+      showTongue = mo <= 0.12;
+      if (sf.kind === 'tongue') { lidL.setAttribute('height', 28); pHead.setAttribute('transform', pHead.getAttribute('transform') + ' rotate(7 215 490)'); }   // wink and tilt
+      const grow = Math.min(1, kk * 7), sway = wig * 4;
+      tongue.setAttribute('transform', `translate(217 468) rotate(${sway.toFixed(1)}) scale(1 ${grow.toFixed(2)}) translate(-217 -468)`); tongueLine.setAttribute('transform', tongue.getAttribute('transform'));
+    } else if (sf.kind === 'cross') { for (const [pp, cx] of [[pupL, 201], [pupR, 231]]) { pp.setAttribute('cx', cx); pp.setAttribute('cy', 436); } browL.setAttribute('transform', 'translate(0 3)'); browR.setAttribute('transform', 'translate(0 3)');
+    } else if (sf.kind === 'dizzy') {
+      const a = S.t * 14; pupL.setAttribute('cx', 192 + Math.cos(a) * 7); pupL.setAttribute('cy', 430 + Math.sin(a) * 7); pupR.setAttribute('cx', 240 + Math.cos(a + 1.5) * 7); pupR.setAttribute('cy', 430 + Math.sin(a + 1.5) * 7);
+      pHead.setAttribute('transform', pHead.getAttribute('transform') + ` rotate(${(Math.sin(S.t * 6) * 9).toFixed(1)} 215 490)`); mouthO.setAttribute('display', 'inline'); mouthS.setAttribute('display', 'none'); mouthO.setAttribute('rx', 7); mouthO.setAttribute('ry', 5 + Math.abs(Math.sin(S.t * 6)) * 5);
+    } else if (sf.kind === 'puff') {
+      const g = Math.min(1, kk * 5) * (kk > 0.9 ? Math.max(0, (1 - kk) * 10) : 1); cheekL.setAttribute('r', 8 + 11 * g); cheekR.setAttribute('r', 8 + 11 * g);
+      lidL.setAttribute('height', 12); lidR.setAttribute('height', 12); mouthO.setAttribute('display', 'inline'); mouthS.setAttribute('display', 'none'); mouthO.setAttribute('rx', 4.5); mouthO.setAttribute('ry', 3.5); mouthO.setAttribute('cy', 468);
+    } else if (sf.kind === 'kiss') {
+      lidL.setAttribute('height', 9); lidR.setAttribute('height', 9); mouthO.setAttribute('display', 'inline'); mouthS.setAttribute('display', 'none'); mouthO.setAttribute('rx', 5); mouthO.setAttribute('ry', 6 + Math.sin(S.t * 12)); mouthO.setAttribute('cy', 470);
+      if (Math.random() < dt * 5) addHeart(rand(430, 470), rand(405, 440));
+    } else if (sf.kind === 'googly') {
+      for (const pp of [pupL, pupR]) { pp.setAttribute('r', 9); pp.setAttribute('cx', +pp.getAttribute('cx') + rand(-5, 5)); pp.setAttribute('cy', +pp.getAttribute('cy') + rand(-5, 5)); }
+    }
+  }
+  tongue.setAttribute('display', showTongue ? 'inline' : 'none'); tongueLine.setAttribute('display', showTongue ? 'inline' : 'none');
   const sh = { x: 255, y: 545 + bob }, tip = S.arm, H = { x: tip.x - 34, y: tip.y + 30 };
   const r = ik(sh, H, ARM_LEN, ARM_LEN), d = `M${sh.x} ${sh.y}L${r.e.x.toFixed(1)} ${r.e.y.toFixed(1)}L${r.h.x.toFixed(1)} ${r.h.y.toFixed(1)}`;
   armO.setAttribute('d', d); armI.setAttribute('d', d);
@@ -661,6 +711,7 @@ function startDip(now, pa) {   // pause mid-stroke, dunk the brush in the palett
   } };
   setTimeout(() => { S.dipTint = { c: need, until: performance.now() + 2500 }; brushColor = need; for (let i = 0; i < 6; i++) { const ts = L2S(d.x, d.y); sparks.push({ x: ts.x, y: ts.y, vx: rand(-50, 50), vy: rand(-110, -30), col: d.c, life: .5, r: rand(2, 4) }); } }, dur * .45);
   setTimeout(() => sfx('dip'), dur * .3);
+  if (Math.random() < 0.35) setTimeout(() => { if (!S.silly) { startSilly('tongue', true); say(pick('taste', { color: d.n }), 1600); } }, dur * .62);   // tastes the paint
   say(dipQuip(d.n), dur);
   S.lastDip = { need, dab: d.n, dabColor: d.c, stage: pp < P1 ? 'lines' : pp < P2 ? 'shading' : 'colour' };
   S.dips++; S.nextDip = now + dur + dipGap();
@@ -780,6 +831,7 @@ function tick(now) {
   }
   drawPainter(dt, now); updateBubble(now); updateFx(dt);
   const night = now < (S.nightUntil || 0) ? '1' : '0'; if (nightEl.style.opacity !== night) nightEl.style.opacity = night;
+  if (now > (S.nextSilly || (S.nextSilly = now + 7000))) { S.nextSilly = now + rand(9000, 19000); if (!S.silly && !S.surprise) startSilly(); }
   if (SND && (C.sound || {}).ambient !== false && now > (S.nextChirp || (S.nextChirp = now + 6000))) { S.nextChirp = now + rand(9000, 22000); if (!S.talk || !talkEnv(now)) sfx('chirp'); }
   if (now > S.nextGallery) { S.nextGallery = now + rand(C.hang.galleryEverySeconds[0], C.hang.galleryEverySeconds[1]) * 1000; if (S.hangs < 2) hangRandom(); }
   requestAnimationFrame(tick);
@@ -822,7 +874,7 @@ function buildPanel() {
 if (qs.get('test') === '1' && qs.get('panel') !== '0') buildPanel();
 addEventListener('keydown', (e) => { if (e.key === 't' && !$('#panel').innerHTML) buildPanel(); });
 
-window.__painter = { onGift, onLike, onFollow, startRain, hangRandom, queue: Q, prepare, compose, paperCanvas: paperCv, state: () => ({ line: Q.list().map((u) => u.nickname), current: S.current && S.current.nickname, raining: raining(), hangs: S.hangs, gallery: gallery.length, painting: !!S.painting, p: S.painting ? S.painting.p : null, goal: S.goal, totalLikes: S.totalLikes, totalCoins: S.totalCoins, dips: S.dips, lastDip: S.lastDip || null, arm: { x: S.arm.x, y: S.arm.y }, dipping: !!(S.armOverride && performance.now() < S.armOverride.until && S.painting) }) };
+window.__painter = { sound: () => SND, audioState: () => (AC ? AC.state : 'none'), startSilly, pick, onGift, onLike, onFollow, startRain, hangRandom, queue: Q, prepare, compose, paperCanvas: paperCv, state: () => ({ line: Q.list().map((u) => u.nickname), current: S.current && S.current.nickname, raining: raining(), hangs: S.hangs, gallery: gallery.length, painting: !!S.painting, p: S.painting ? S.painting.p : null, goal: S.goal, totalLikes: S.totalLikes, totalCoins: S.totalCoins, dips: S.dips, lastDip: S.lastDip || null, arm: { x: S.arm.x, y: S.arm.y }, dipping: !!(S.armOverride && performance.now() < S.armOverride.until && S.painting) }) };
 renderLine(); mainLoop(); requestAnimationFrame(tick);
 })();
 </script>
