@@ -119,10 +119,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#15151c;font-family:"C
   <div id="nametag"></div>
   <svg id="painterSvg" class="full" viewBox="0 0 720 1280">
     <ellipse cx="220" cy="955" rx="125" ry="15" fill="rgba(0,0,0,.14)"/>
+    <g id="stool" opacity="0" stroke="#2b2b3a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M222 826L204 954M288 826L306 954M255 830L255 948" fill="none" stroke="#8a5a3c" stroke-width="9"/>
+      <ellipse cx="255" cy="818" rx="64" ry="14" fill="#a8703f"/>
+    </g>
     <g id="pBody" stroke="#2b2b3a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
-      <path d="M190 735L178 940" stroke-width="20"/><path d="M190 735L178 940" stroke="#4a6fa5" stroke-width="12"/>
-      <path d="M240 735L262 940" stroke-width="20"/><path d="M240 735L262 940" stroke="#4a6fa5" stroke-width="12"/>
-      <ellipse cx="168" cy="948" rx="28" ry="12" fill="#5b3a29"/><ellipse cx="274" cy="948" rx="28" ry="12" fill="#5b3a29"/>
+      <path id="legLo" fill="none" d="M190 735L178 940" stroke-width="20"/><path id="legLi" fill="none" d="M190 735L178 940" stroke="#4a6fa5" stroke-width="12"/>
+      <path id="legRo" fill="none" d="M240 735L262 940" stroke-width="20"/><path id="legRi" fill="none" d="M240 735L262 940" stroke="#4a6fa5" stroke-width="12"/>
+      <ellipse id="shoeL" cx="168" cy="948" rx="28" ry="12" fill="#5b3a29"/><ellipse id="shoeR" cx="274" cy="948" rx="28" ry="12" fill="#5b3a29"/>
+      <g id="pTorso">
       <path d="M165 520Q148 640 160 745L272 745Q284 640 262 520Z" fill="#2fa7a0"/>
       <g stroke="none"><circle cx="195" cy="650" r="11" fill="#ff6b6b"/><circle cx="232" cy="690" r="9" fill="#ffd23f"/><circle cx="205" cy="712" r="8" fill="#4d96ff"/><circle cx="246" cy="640" r="7" fill="#7bd88f"/></g>
       <path d="M168 522Q215 552 260 522L264 548Q215 580 164 548Z" fill="#ff8a5c"/>
@@ -141,6 +146,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#15151c;font-family:"C
       <path id="mouthS" d="M194 464Q216 482 240 464" fill="none" stroke-width="4"/>
       <ellipse id="mouthO" cx="217" cy="470" rx="12" ry="14" fill="#7a2e2e" stroke-width="4" display="none"/>
       <circle id="cheekL" cx="170" cy="456" r="8" fill="#ffb3b3" stroke="none" opacity=".7"/><circle id="cheekR" cx="262" cy="456" r="8" fill="#ffb3b3" stroke="none" opacity=".7"/>
+      </g>
       </g>
     </g>
     <g id="palArm" stroke="#2b2b3a" stroke-linecap="round" stroke-linejoin="round">
@@ -491,7 +497,7 @@ function onGift(g) {
   if (coins >= 10) {   // expensive gifts get their own thank-you lines (and a silly celebration)
     const pool = coins >= 10000 ? 'gift10000' : coins >= 1000 ? 'gift1000' : coins >= 100 ? 'gift100' : 'gift10';
     say(pick(pool, { name: g.nickname || 'friend', gift: g.giftName || 'gift' }), coins >= 1000 ? 3200 : 2600, 'gift');
-    setTimeout(() => startSilly(coins >= 10000 ? 'dizzy' : coins >= 1000 ? 'tongue' : coins >= 100 ? 'kiss' : 'googly', true), coins >= 1000 ? 1200 : 700);
+    setTimeout(() => startSilly(coins >= 10000 ? 'dizzy' : coins >= 1000 ? 'tongue' : coins >= 100 ? 'kiss' : 'blep', true), coins >= 1000 ? 1200 : 700);
   }
   if (tier) res.rain = false;                       // big gifts start their own, longer rain below
   handleResult(res);
@@ -592,6 +598,14 @@ function ik(s, h, l1, l2) {
   return { e: { x: s.x + l1 * Math.cos(a + al), y: s.y + l1 * Math.sin(a + al) }, h };
 }
 let brushColor = '#2a2a33';
+const SIT = { dx: 40, dy: 60 };   // how far his body moves when he sits on the stool (closer to the easel, lower)
+S.sitK = 0; S.sitWant = 0; S.armLenCur = ARM_LEN;
+const sitOff = () => ({ x: SIT.dx * S.sitK, y: SIT.dy * S.sitK });
+const MOODS = {   // faces: brow tilt (inner ends down), brow height, upper-lid droop, smile size, cheek size, head tilt
+  neutral: { tilt: 0, y: 0, lid: 0, smile: 1, cheek: 8, head: 0 }, talk: { tilt: 0, y: 0, lid: 0, smile: 1, cheek: 8, head: 0 },
+  focus: { tilt: 7, y: 2, lid: 5, smile: 0.35, cheek: 8, head: 0 }, think: { tilt: 0, y: -2, lid: 6, smile: 0.3, cheek: 8, head: 6 },
+  surprise: { tilt: -6, y: -9, lid: 0, smile: 1, cheek: 8, head: -4 }, proud: { tilt: -3, y: -3, lid: 9, smile: 1.5, cheek: 11, head: -3 }, happy: { tilt: -2, y: -4, lid: 2, smile: 1.5, cheek: 12, head: 2 },
+};
 /* ---------- liveliness: talking mouth, nods, hops, surprise ---------- */
 function talkEnv(now) {   // how open his mouth is right now, from the same syllable plan that makes the sound
   const T = S.talk; if (!T || !T.plan.length) return null;
@@ -604,19 +618,20 @@ function talkEnv(now) {   // how open his mouth is right now, from the same syll
 function react(kind) {   // jump for joy / surprise (smaller while he is mid-stroke so the brush stays on the paper)
   const now = performance.now(), busy = !!S.painting;
   if (S.hop && now < S.hop.t0 + S.hop.dur * 0.6) return;
-  const h = (kind === 'big' ? 44 : kind === 'surprise' ? 16 : 26) * (busy ? 0.5 : 1);
+  S.happy = now + 2200;
+  const h = (kind === 'big' ? 44 : kind === 'surprise' ? 16 : 26) * (busy ? 0.5 : 1) * (S.sitK > 0.5 ? 0.3 : 1);
   S.hop = { t0: now, dur: kind === 'big' ? 700 : 520, h };
   if (kind !== 'cheer') S.surprise = now + (kind === 'big' ? 1100 : 600);
   sfx(kind === 'cheer' ? 'boing' : 'gasp'); if (kind !== 'cheer') setTimeout(() => sfx('boing'), 120);
 }
-const pHead = $('#pHead'), browL = $('#browL'), browR = $('#browR'), tongue = $('#tongue'), tongueLine = $('#tongueLine'), cheekL = $('#cheekL'), cheekR = $('#cheekR');
-/* silly faces: tongue out, cross-eyed, dizzy, puffed cheeks, blown kiss, googly eyes */
-const SILLY = { tongue: [3, 1.6], blep: [2, 1.3], cross: [2, 1.5], dizzy: [1, 2.0], puff: [1, 1.4], kiss: [1, 1.3], googly: [2, 1.5] };
+const pTorso = $('#pTorso'), legLo = $('#legLo'), legLi = $('#legLi'), legRo = $('#legRo'), legRi = $('#legRi'), shoeL = $('#shoeL'), shoeR = $('#shoeR'), stool = $('#stool'), pHead = $('#pHead'), browL = $('#browL'), browR = $('#browR'), tongue = $('#tongue'), tongueLine = $('#tongueLine'), cheekL = $('#cheekL'), cheekR = $('#cheekR');
+/* silly faces: tongue out, cross-eyed, dizzy, puffed cheeks, blown kiss */
+const SILLY = { tongue: [3, 1.6], blep: [2, 1.3], cross: [2, 1.5], dizzy: [1, 2.0], puff: [1, 1.4], kiss: [1, 1.3] };
 function startSilly(kind, quiet) {
   const now = performance.now();
   if (!kind) { const bag = Object.entries(SILLY).flatMap(([k, [w]]) => Array(w).fill(k)); kind = bag[(Math.random() * bag.length) | 0]; }
   S.silly = { kind, t0: now, until: now + SILLY[kind][1] * 1000 };
-  sfx({ tongue: 'raspberry', blep: 'raspberry', cross: 'squeak', dizzy: 'wobble', puff: 'squeak', kiss: 'smack', googly: 'boing' }[kind]);
+  sfx({ tongue: 'raspberry', blep: 'raspberry', cross: 'squeak', dizzy: 'wobble', puff: 'squeak', kiss: 'smack' }[kind]);
   if (kind === 'puff') setTimeout(() => sfx('pfft'), SILLY.puff[1] * 1000 - 150);
   const pool = 'silly_' + (kind === 'blep' ? 'tongue' : kind);
   if (!quiet && Math.random() < 0.5 && !S.painting) say(pick(pool), 1500);
@@ -627,31 +642,46 @@ function drawPainter(dt, now) {
   const env = talkEnv(now), talking = !!env, m = env ? env.m : 0;
   let hopY = 0, sq = 0;
   if (S.hop) { const k = (now - S.hop.t0) / S.hop.dur; if (k >= 1) S.hop = null; else { hopY = -S.hop.h * 4 * k * (1 - k); sq = k < 0.12 ? -0.05 * (1 - k / 0.12) : k > 0.88 ? -0.05 * ((k - 0.88) / 0.12) : 0.035 * Math.sin(k * Math.PI); } }
+  S.sitK += (S.sitWant - S.sitK) * Math.min(1, dt * 3.2); if (Math.abs(S.sitWant - S.sitK) < 0.004) S.sitK = S.sitWant;
+  const sk = S.sitK, so = sitOff(), lerp = (a, b) => a + (b - a) * sk;
   const bob = Math.sin(S.t * (excited ? 4.5 : 2.2)) * (excited ? 4 : 3) + hopY + (talking ? m * 2 : 0);
   const breathe = 1 + Math.sin(S.t * 2) * 0.008 + sq;   // gentle breathing, squash and stretch on a hop
   pBody.setAttribute('transform', `translate(0 ${bob.toFixed(2)}) translate(215 955) scale(${(2 - breathe).toFixed(4)} ${breathe.toFixed(4)}) translate(-215 -955)`);
-  palArm.setAttribute('transform', `rotate(${(Math.sin(S.t * 1.3) * 2 + (talking ? Math.sin(S.t * 11) * m * 5 : 0)).toFixed(2)} 172 548) translate(0 ${bob.toFixed(2)})`);   // the palette hand gestures while he talks
+  pTorso.setAttribute('transform', `translate(${so.x.toFixed(1)} ${so.y.toFixed(1)})`);
+  // legs: standing, or thighs forward and shins down when he sits on the stool
+  const lg = (hx, hy, kx, ky, fx, fy) => `M${hx.toFixed(1)} ${hy.toFixed(1)}L${kx.toFixed(1)} ${ky.toFixed(1)}L${fx.toFixed(1)} ${fy.toFixed(1)}`;
+  const dL = lg(lerp(190, 230), lerp(735, 795), lerp(184, 318), lerp(838, 800), lerp(178, 322), lerp(940, 946)), dR = lg(lerp(240, 280), lerp(735, 795), lerp(251, 350), lerp(838, 792), lerp(262, 352), lerp(940, 948));
+  legLo.setAttribute('d', dL); legLi.setAttribute('d', dL); legRo.setAttribute('d', dR); legRi.setAttribute('d', dR);
+  shoeL.setAttribute('cx', lerp(168, 338)); shoeL.setAttribute('cy', lerp(948, 951)); shoeR.setAttribute('cx', lerp(274, 368)); shoeR.setAttribute('cy', lerp(948, 953));
+  stool.setAttribute('opacity', Math.min(1, sk * 1.6).toFixed(2));
+  palArm.setAttribute('transform', `translate(${so.x.toFixed(1)} ${so.y.toFixed(1)}) rotate(${(Math.sin(S.t * 1.3) * 2 + (talking ? Math.sin(S.t * 11) * m * 5 : 0)).toFixed(2)} 172 548) translate(0 ${bob.toFixed(2)})`);   // the palette hand gestures while he talks
   S.blinkAt -= dt; if (S.blinkAt < 0) { S.blink = 0.14; S.blinkAt = rand(2, 5); }
-  const lid = S.blink > 0 ? 28 : 0; S.blink -= dt; lidL.setAttribute('height', lid); lidR.setAttribute('height', lid);
+  S.blink -= dt;
   const surprised = now < (S.surprise || 0), thinking = !!S.thinking;
-  // head: nods on each syllable, tilts while thinking, tips back when surprised
-  const tilt = (thinking ? 6 : 0) + (surprised ? -4 : 0) + Math.sin(S.t * 0.9) * 1.2 + (talking ? Math.sin(S.t * 8) * 1.6 * m : 0);
+  // his face: one mood at a time, eased so nothing jumps (focused while painting, thoughtful, proud, happy ...)
+  const want = thinking ? MOODS.think : surprised ? MOODS.surprise : talking ? MOODS.talk : now < (S.proud || 0) ? MOODS.proud : now < (S.happy || 0) ? MOODS.happy : S.painting ? MOODS.focus : MOODS.neutral;
+  const M = S.mood || (S.mood = Object.assign({}, MOODS.neutral)), ke = Math.min(1, dt * 6); for (const kk in want) M[kk] += (want[kk] - M[kk]) * ke;
+  const lid = Math.max(S.blink > 0 ? 28 : 0, M.lid); lidL.setAttribute('height', lid.toFixed(1)); lidR.setAttribute('height', lid.toFixed(1));
+  const tilt = M.head + Math.sin(S.t * 0.9) * 1.2 + (talking ? Math.sin(S.t * 8) * 1.6 * m : 0);   // head: nods on each syllable
   pHead.setAttribute('transform', `translate(0 ${(talking ? m * 3 : 0) - (surprised ? 3 : 0)}) rotate(${tilt.toFixed(2)} 215 490)`);
-  // eyebrows: pop up on stressed syllables, high when surprised, one raised while thinking
-  const lift = (surprised ? 9 : 0) + (talking ? m * 3.5 : 0);
-  browL.setAttribute('transform', `translate(0 ${(-lift + (thinking ? 2 : 0)).toFixed(1)})`); browR.setAttribute('transform', `translate(0 ${(-lift - (thinking ? 8 : 0)).toFixed(1)})`);
-  if (surprised) { pupL.setAttribute('r', 4.5); pupR.setAttribute('r', 4.5); } else { pupL.setAttribute('r', 6.5); pupR.setAttribute('r', 6.5); }
-  const dx = S.arm.x - 215, dy = S.arm.y - 430, len = Math.hypot(dx, dy) || 1, k = Math.min(6, len / 30);
-  const wob = S.current || S.painting ? 0 : 1.6;   // when idle his eyes wander about
-  pupL.setAttribute('cx', 192 + dx / len * k + Math.sin(S.t * 0.8) * wob * 2); pupL.setAttribute('cy', 430 + dy / len * k * 0.8 + Math.sin(S.t * 1.3) * wob);
-  pupR.setAttribute('cx', 240 + dx / len * k + Math.sin(S.t * 0.8) * wob * 2); pupR.setAttribute('cy', 430 + dy / len * k * 0.8 + Math.sin(S.t * 1.3) * wob);
+  const lift = talking ? m * 3.5 : 0;
+  browL.setAttribute('transform', `translate(0 ${(M.y - lift + (thinking ? 2 : 0)).toFixed(1)}) rotate(${M.tilt.toFixed(1)} 206 405)`); browR.setAttribute('transform', `translate(0 ${(M.y - lift - (thinking ? 8 : 0)).toFixed(1)}) rotate(${(-M.tilt).toFixed(1)} 226 405)`);
+  mouthS.setAttribute('d', `M194 464Q216 ${(464 + M.smile * 18).toFixed(1)} 240 464`);
+  const pr = surprised ? 4.5 : 6.5; pupL.setAttribute('r', pr); pupR.setAttribute('r', pr);
+  // eyes: they settle on something and stay there (no flicker): the photo while thinking, the paper while painting, a slow look-around when idle
+  const G = S.gaze || (S.gaze = { x: 0, y: 0, tx: 0, ty: 0, at: 0 });
+  if (thinking) { G.tx = 4.5; G.ty = -4; }
+  else if (S.painting || S.current) { G.tx = 4 + clamp((S.arm.x - 495) / 250, -1, 1) * 1.5; G.ty = 0.8 + clamp((S.arm.y - 470) / 250, -1, 1) * 1.2; }
+  else if (now > G.at) { G.at = now + rand(1800, 4200); G.tx = rand(-4, 4); G.ty = rand(-2, 2); }
+  const ge = Math.min(1, dt * 4); G.x += (G.tx - G.x) * ge; G.y += (G.ty - G.y) * ge;
+  pupL.setAttribute('cx', (192 + G.x).toFixed(2)); pupL.setAttribute('cy', (430 + G.y).toFixed(2)); pupR.setAttribute('cx', (240 + G.x).toFixed(2)); pupR.setAttribute('cy', (430 + G.y).toFixed(2));
   // mouth: opens and closes with every syllable of what he says
   const mo = talking ? m : surprised ? 1 : excited ? 0.55 + 0.45 * Math.sin(S.t * 14) : 0;
   if (mo > 0.12) { mouthO.setAttribute('display', 'inline'); mouthS.setAttribute('display', 'none'); mouthO.setAttribute('rx', (8 + mo * 6).toFixed(1)); mouthO.setAttribute('ry', (3 + mo * 13).toFixed(1)); mouthO.setAttribute('cy', (466 + mo * 4).toFixed(1)); }
   else { mouthO.setAttribute('display', 'none'); mouthS.setAttribute('display', 'inline'); }
   // silly face overrides
   const sf = S.silly && now < S.silly.until ? S.silly : null; if (S.silly && !sf) S.silly = null;
-  let showTongue = false; cheekL.setAttribute('r', 8); cheekR.setAttribute('r', 8);
+  let showTongue = false; cheekL.setAttribute('r', M.cheek.toFixed(1)); cheekR.setAttribute('r', M.cheek.toFixed(1));
   if (sf) {
     const kk = (now - sf.t0) / (sf.until - sf.t0), wig = Math.sin(S.t * 18);
     if (sf.kind === 'tongue' || sf.kind === 'blep') {
@@ -661,7 +691,6 @@ function drawPainter(dt, now) {
       tongue.setAttribute('transform', `translate(217 468) rotate(${sway.toFixed(1)}) scale(1 ${grow.toFixed(2)}) translate(-217 -468)`); tongueLine.setAttribute('transform', tongue.getAttribute('transform'));
     } else if (sf.kind === 'cross') { for (const [pp, cx] of [[pupL, 201], [pupR, 231]]) { pp.setAttribute('cx', cx); pp.setAttribute('cy', 436); } browL.setAttribute('transform', 'translate(0 3)'); browR.setAttribute('transform', 'translate(0 3)');
     } else if (sf.kind === 'dizzy') {
-      const a = S.t * 14; pupL.setAttribute('cx', 192 + Math.cos(a) * 7); pupL.setAttribute('cy', 430 + Math.sin(a) * 7); pupR.setAttribute('cx', 240 + Math.cos(a + 1.5) * 7); pupR.setAttribute('cy', 430 + Math.sin(a + 1.5) * 7);
       pHead.setAttribute('transform', pHead.getAttribute('transform') + ` rotate(${(Math.sin(S.t * 6) * 9).toFixed(1)} 215 490)`); mouthO.setAttribute('display', 'inline'); mouthS.setAttribute('display', 'none'); mouthO.setAttribute('rx', 7); mouthO.setAttribute('ry', 5 + Math.abs(Math.sin(S.t * 6)) * 5);
     } else if (sf.kind === 'puff') {
       const g = Math.min(1, kk * 5) * (kk > 0.9 ? Math.max(0, (1 - kk) * 10) : 1); cheekL.setAttribute('r', 8 + 11 * g); cheekR.setAttribute('r', 8 + 11 * g);
@@ -669,13 +698,12 @@ function drawPainter(dt, now) {
     } else if (sf.kind === 'kiss') {
       lidL.setAttribute('height', 9); lidR.setAttribute('height', 9); mouthO.setAttribute('display', 'inline'); mouthS.setAttribute('display', 'none'); mouthO.setAttribute('rx', 5); mouthO.setAttribute('ry', 6 + Math.sin(S.t * 12)); mouthO.setAttribute('cy', 470);
       if (Math.random() < dt * 5) addHeart(rand(430, 470), rand(405, 440));
-    } else if (sf.kind === 'googly') {
-      for (const pp of [pupL, pupR]) { pp.setAttribute('r', 9); pp.setAttribute('cx', +pp.getAttribute('cx') + rand(-5, 5)); pp.setAttribute('cy', +pp.getAttribute('cy') + rand(-5, 5)); }
     }
   }
   tongue.setAttribute('display', showTongue ? 'inline' : 'none'); tongueLine.setAttribute('display', showTongue ? 'inline' : 'none');
-  const sh = { x: 255, y: 545 + bob }, tip = S.arm, H = { x: tip.x - 34, y: tip.y + 30 };
-  const r = ik(sh, H, ARM_LEN, ARM_LEN), d = `M${sh.x} ${sh.y}L${r.e.x.toFixed(1)} ${r.e.y.toFixed(1)}L${r.h.x.toFixed(1)} ${r.h.y.toFixed(1)}`;
+  S.armLenCur += ((S.armLenT || (sk > 0.5 ? ARM_LEN + 12 : ARM_LEN)) - S.armLenCur) * Math.min(1, dt * 5); const AL = S.armLenCur;
+  const sh = { x: 255 + so.x, y: 545 + bob + so.y }, tip = S.arm, H = { x: tip.x - 34, y: tip.y + 30 };
+  const r = ik(sh, H, AL, AL), d = `M${sh.x} ${sh.y}L${r.e.x.toFixed(1)} ${r.e.y.toFixed(1)}L${r.h.x.toFixed(1)} ${r.h.y.toFixed(1)}`;
   armO.setAttribute('d', d); armI.setAttribute('d', d);
   hand.setAttribute('cx', r.h.x); hand.setAttribute('cy', r.h.y);
   const vx = tip.x - r.h.x, vy = tip.y - r.h.y, vl = Math.hypot(vx, vy) || 1, ux = vx / vl, uy = vy / vl;
@@ -705,11 +733,11 @@ const dipGap = () => { const e = (C.dip && C.dip.everySeconds) || [7, 14]; retur
 function startDip(now, pa) {   // pause mid-stroke, dunk the brush in the palette, then carry on exactly where it stopped
   const back = tipAt(pa.p, pa.prep), pp = Math.min(0.999, pa.p + 0.03), need = tipAt(pp, pa.prep).c, d = pp < P1 ? DABS[0] : pp < P2 ? DABS[1] : nearestDab(need), dur = ((C.dip && C.dip.seconds) || 2.4) * 1000;   // dips the colour the next strokes actually need
   S.armOverride = { until: now + dur, get: (t) => {
-    const k = clamp((t - now) / dur, 0, 1), wig = k > .3 && k < .7 ? Math.sin((k - .3) / .4 * Math.PI * 3) * 8 : 0;
-    if (k < .7) return { x: d.x + 8 + wig * .5, y: d.y - 6 + wig };
-    const m = (k - .7) / .3; return { x: (d.x + 8) * (1 - m) + back.x * m, y: (d.y - 6) * (1 - m) + back.y * m };
+    const k = clamp((t - now) / dur, 0, 1), wig = k > .3 && k < .7 ? Math.sin((k - .3) / .4 * Math.PI * 3) * 8 : 0, so = sitOff(), dxp = d.x + so.x, dyp = d.y + so.y;   // the palette moves with him when he sits
+    if (k < .7) return { x: dxp + 8 + wig * .5, y: dyp - 6 + wig };
+    const m = (k - .7) / .3; return { x: (dxp + 8) * (1 - m) + back.x * m, y: (dyp - 6) * (1 - m) + back.y * m };
   } };
-  setTimeout(() => { S.dipTint = { c: need, until: performance.now() + 2500 }; brushColor = need; for (let i = 0; i < 6; i++) { const ts = L2S(d.x, d.y); sparks.push({ x: ts.x, y: ts.y, vx: rand(-50, 50), vy: rand(-110, -30), col: d.c, life: .5, r: rand(2, 4) }); } }, dur * .45);
+  setTimeout(() => { S.dipTint = { c: need, until: performance.now() + 2500 }; brushColor = need; for (let i = 0; i < 6; i++) { const so2 = sitOff(), ts = L2S(d.x + so2.x, d.y + so2.y); sparks.push({ x: ts.x, y: ts.y, vx: rand(-50, 50), vy: rand(-110, -30), col: d.c, life: .5, r: rand(2, 4) }); } }, dur * .45);
   setTimeout(() => sfx('dip'), dur * .3);
   if (Math.random() < 0.35) setTimeout(() => { if (!S.silly) { startSilly('tongue', true); say(pick('taste', { color: d.n }), 1600); } }, dur * .62);   // tastes the paint
   say(dipQuip(d.n), dur);
@@ -774,10 +802,10 @@ async function think() {   // the painter studies the photo for a few seconds be
   const secs = C.thinkSeconds == null ? 4 : C.thinkSeconds; if (secs <= 0) return;
   const lines = [pick('think'), pick('think'), pick('think')];
   refPhoto.classList.add('scan'); S.thinking = true;
-  S.armOverride = { until: Infinity, get: (t) => ({ x: 575 + Math.sin(t / 420) * 14, y: 300 + Math.cos(t / 530) * 10 }) };   // brush hovers over the photo
+  S.armLenT = 78; S.armOverride = { until: Infinity, get: (t) => ({ x: 268, y: 452 + Math.sin(t / 650) * 2.5 }) };   // thinking pose: the brush hand comes up to his chin
   const each = secs * 1000 / lines.length;
   for (const l of lines) { say(l, each + 150); await sleep(each); }
-  refPhoto.classList.remove('scan'); S.armOverride = null; S.thinking = false;
+  refPhoto.classList.remove('scan'); S.armOverride = null; S.armLenT = null; S.thinking = false;
 }
 async function runPortrait(e) {
   S.current = e; nameTag.textContent = e.nickname; nameTag.style.opacity = 1;
@@ -788,7 +816,11 @@ async function runPortrait(e) {
   let img; try { img = await loadImg(src); } catch (err) { img = await loadImg(fakeAvatar(e.nickname || 'x')); }
   const prep = prepare(img);
   await think();
+  const sitDown = Math.random() < ((C.sit && C.sit.chance != null) ? C.sit.chance : 0.35);   // sometimes he sits on the stool to paint
+  if (sitDown !== !!S.sitWant) { S.sitWant = sitDown ? 1 : 0; say(pick(sitDown ? 'sit' : 'stand'), 1300); await sleep(sitDown ? 950 : 800); }
   await paintRun(prep);
+  if (S.sitWant) { S.sitWant = 0; say(pick('stand'), 1200); await sleep(900); }   // he stands up again before tearing the paper off
+  S.proud = performance.now() + 2800;
   say(pick('done', { name: e.nickname }), 1800); sfx('tada'); setTimeout(() => sfx('applause'), 350); react('cheer'); await sleep(1600);
   await ripOff(e);
   refPhoto.classList.remove('on'); nameTag.style.opacity = 0;
@@ -831,6 +863,7 @@ function tick(now) {
   }
   drawPainter(dt, now); updateBubble(now); updateFx(dt);
   const night = now < (S.nightUntil || 0) ? '1' : '0'; if (nightEl.style.opacity !== night) nightEl.style.opacity = night;
+  if (isIdle()) { S.idleFor = (S.idleFor || 0) + dt; if (S.idleFor > 12 && !S.idleSat) { S.idleSat = true; if (Math.random() < 0.5) S.sitWant = 1; } } else { S.idleFor = 0; S.idleSat = false; }   // nobody in line for a while: he may sit down and wait
   if (now > (S.nextSilly || (S.nextSilly = now + 7000))) { S.nextSilly = now + rand(9000, 19000); if (!S.silly && !S.surprise) startSilly(); }
   if (SND && (C.sound || {}).ambient !== false && now > (S.nextChirp || (S.nextChirp = now + 6000))) { S.nextChirp = now + rand(9000, 22000); if (!S.talk || !talkEnv(now)) sfx('chirp'); }
   if (now > S.nextGallery) { S.nextGallery = now + rand(C.hang.galleryEverySeconds[0], C.hang.galleryEverySeconds[1]) * 1000; if (S.hangs < 2) hangRandom(); }
@@ -874,7 +907,7 @@ function buildPanel() {
 if (qs.get('test') === '1' && qs.get('panel') !== '0') buildPanel();
 addEventListener('keydown', (e) => { if (e.key === 't' && !$('#panel').innerHTML) buildPanel(); });
 
-window.__painter = { sound: () => SND, audioState: () => (AC ? AC.state : 'none'), startSilly, pick, onGift, onLike, onFollow, startRain, hangRandom, queue: Q, prepare, compose, paperCanvas: paperCv, state: () => ({ line: Q.list().map((u) => u.nickname), current: S.current && S.current.nickname, raining: raining(), hangs: S.hangs, gallery: gallery.length, painting: !!S.painting, p: S.painting ? S.painting.p : null, goal: S.goal, totalLikes: S.totalLikes, totalCoins: S.totalCoins, dips: S.dips, lastDip: S.lastDip || null, arm: { x: S.arm.x, y: S.arm.y }, dipping: !!(S.armOverride && performance.now() < S.armOverride.until && S.painting) }) };
+window.__painter = { sound: () => SND, audioState: () => (AC ? AC.state : 'none'), startSilly, pick, onGift, onLike, onFollow, startRain, hangRandom, queue: Q, prepare, compose, paperCanvas: paperCv, state: () => ({ line: Q.list().map((u) => u.nickname), current: S.current && S.current.nickname, raining: raining(), hangs: S.hangs, gallery: gallery.length, painting: !!S.painting, p: S.painting ? S.painting.p : null, goal: S.goal, totalLikes: S.totalLikes, totalCoins: S.totalCoins, dips: S.dips, sit: S.sitK, lastDip: S.lastDip || null, arm: { x: S.arm.x, y: S.arm.y }, dipping: !!(S.armOverride && performance.now() < S.armOverride.until && S.painting) }) };
 renderLine(); mainLoop(); requestAnimationFrame(tick);
 })();
 </script>

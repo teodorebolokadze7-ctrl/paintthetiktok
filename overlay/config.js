@@ -1,5 +1,7 @@
 // Everything you are likely to want to tweak lives here.
 window.CONFIG = {
+  sit: { chance: 0.35 },   // how often he sits on the stool to paint (0 = never, 1 = always)
+
   // Everything the painter says. Placeholders: {name} = the viewer, {color} = the paint colour. Add or remove lines freely.
   // He picks at random and does not repeat a line until he has used the whole pool.
   lines: {
@@ -13,6 +15,8 @@ window.CONFIG = {
     follow: ["Thank you, {name}!", "{name} followed! Yay!", "A new friend: {name}!", "Welcome to the family, {name}!", "{name}, you're the best!", "Aww, thanks {name}!", "You're a star, {name}!", "Hello new friend, {name}!", "{name} joined the art club!", "Thanks for following, {name}!", "My heart! Thank you, {name}!", "Merci, {name}!", "Grazie, {name}!", "Hooray for {name}!", "{name}, you made my day!"],
     rain: ["COLOR RAIN! Paint faster!", "Rainbow time!", "It's raining paint!", "Faster, faster!", "Wheee, colours!", "Paint is falling!", "My brush is on fire!", "Speed painting!", "Rainbow rush!", "Umbrella? No! Brush!", "Colour storm!", "Splash splash!"],
     rip: ["Rip! Off it goes!", "Whee, fly away!", "Hang it high!", "To the sky!", "Up, up and away!", "Swing, little painting!", "Gallery time!", "Off to the sky gallery!", "Rrrrip!", "Look at it swing!"],
+    sit: ["Time to sit down!", "My legs are tired…", "Ahh, comfy stool!", "Sitting down on the job!", "Let me get comfy…", "Stool time!", "Painting from my throne!", "Seat, don't fail me!"],
+    stand: ["Up we go!", "Back on my feet!", "Stretch time!", "Whew, standing again!", "Legs, wake up!", "Up, up, up!"],
     gift10: ["Ooh, a {gift}! Thank you, {name}!", "{name} is fancy!", "Skipping ahead, {name}!", "A {gift}? You spoil me!", "Look at {name}, living large!", "{name}, you're on a roll!", "Ooh la la, {gift}!", "Big spender {name}!", "Thanks {name}, mwah!", "That's the good stuff, {name}!"],
     gift100: ["WOW {name}! A {gift}?!", "{name}, you shouldn't have!", "Is it my birthday?!", "{name} is rich! Hooray!", "That's a lot of coins, {name}!", "Fancy fancy {name}!", "Oh my goodness, {name}!", "{name}, I'm blushing!", "Sparkly! Thank you, {name}!", "You treat me too well, {name}!", "Look at this big spender!", "Cha-ching! Thanks, {name}!", "{name}, are you a king?!", "I'm going to frame this one!"],
     gift1000: ["A GALAXY?! {name}!!", "{name}, you're out of this world!", "Stars! So many stars!", "I can't believe it, {name}!", "Best day EVER, {name}!", "{name} is a legend!", "I need to sit down… thanks {name}!", "My beret just flew off!", "Royalty! {name} is royalty!", "{name}, I love you!", "Galaxy! Galaxy! Galaxy!", "Somebody call my mum!", "I'm painting you in gold, {name}!", "Is this real life, {name}?!"],
@@ -23,7 +27,6 @@ window.CONFIG = {
     silly_dizzy: ["Whoaaa, dizzy!", "Round and round…", "The room is spinning!", "Wheee, wobbly!"],
     silly_puff: ["Puff puff!", "Hamster mode!", "Hold your breath!", "Pfffft!"],
     silly_kiss: ["Mwah!", "Kiss for you!", "Smooch!", "Mmm-mwah!", "Love you all!"],
-    silly_googly: ["Googly eyes!", "Eyes everywhere!", "Boing boing!", "Hehe, wiggle!"],
   },
 
   // Seconds to paint one portrait at normal speed.
