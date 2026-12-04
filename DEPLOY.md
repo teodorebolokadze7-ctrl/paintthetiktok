@@ -18,6 +18,8 @@ and nothing runs on your computer afterwards. It needs two free accounts: GitHub
 4. **Required in practice:** in Render open your service > Environment > add `EULER_API_KEY` with a key from
    eulerstream.com (sign up free, create an API key). The connector cannot talk to TikTok without TikTok's request
    being signed by that service. Without a key you get "Failed to sign a request" and it never connects.
+   A free (Community) key works too: Euler's signing needs the paid Business plan, so the overlay then switches
+   by itself to Euler's free cloud connection and checks every 30 seconds until your LIVE starts.
    Save, and Render restarts it.
 
 ## 3. Use it

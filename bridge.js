@@ -96,30 +96,12 @@ function closeRoom(room) {
   for (const res of room.clients) res.end();
   rooms.delete(room.name);
 }
-const SIGN_RE = /sign|euler|rate.?limit|payload|\b(401|403|429)\b/i;
-function scheduleRetry(room, message, signProblem, waiting) {
-  room.fails = (room.fails || 0) + 1;
-  // when the signing service is the problem, retrying fast only makes its limit worse: slow down
-  const wait = waiting ? LIVE_CHECK_MS : signProblem ? Math.min(RETRY_MS * (1 + room.fails), 120000) : RETRY_MS;
-  if (!waiting || room.status.state !== 'waiting') setStatus(room, waiting ? { state: 'waiting', message } : { state: 'error', message: `${message} Trying again in ${Math.round(wait / 1000)} seconds.` });
-  clearTimeout(room.retryTimer); room.retrying = false;
-  if (room.clients.size > 0 && rooms.get(room.name) === room) { room.retrying = true; room.retryTimer = setTimeout(() => connectRoom(room), wait); }
-}
-async function connectRoom(room) {
-  if (room.conn || room.connecting || isDemo(room.name)) return;
-  room.connecting = true; room.retrying = false; clearTimeout(room.retryTimer);
-  if (room.status.state !== 'waiting' && room.status.state !== 'error') setStatus(room, { state: 'connecting', message: `Connecting to @${room.name}…` });   // no flicker while retrying
-  let lib;
-  try { lib = await getLib(); }
-  catch (e) { room.connecting = false; setStatus(room, { state: 'error', message: 'The server is missing tiktok-live-connector. Run "npm install" and restart.' }); return; }
-  const { TikTokLiveConnection, WebcastEvent } = lib;
-  const c = new TikTokLiveConnection(room.name, { enableExtendedGiftInfo: true, ...(SIGN_KEY ? { signApiKey: SIGN_KEY } : {}) });
-  room.conn = c;
-  const live = () => room.conn === c;
+// Turns raw TikTok events (from either connection method) into overlay events.
+function makeHandlers(room, live) {
   const dumped = new Set(), streaks = new Map();
   const dump = (kind, d) => { if (DUMP && !dumped.has(kind)) { dumped.add(kind); console.log(`--- first ${kind} event (${room.name}) ---\n`, JSON.stringify(d, null, 1).slice(0, 3000)); } };
 
-  c.on(WebcastEvent.GIFT, (d) => {
+  const gift = (d) => {
     if (!live()) return; dump('gift', d);
     const giftId = String(d.giftId ?? d.giftDetails?.id ?? '');
     const info = giftPrice.get(giftId);
@@ -138,9 +120,83 @@ async function connectRoom(room) {
       if (count <= 0) return;                          // nothing new since the last event of this combo
     }
     emit(room, { type: 'gift', ...userOf(d), giftId, giftName: name, coins, count });
-  });
-  c.on(WebcastEvent.LIKE, (d) => { if (!live()) return; dump('like', d); emit(room, { type: 'like', ...userOf(d), count: d.likeCount || d.count || 1 }); });
-  c.on(WebcastEvent.FOLLOW, (d) => { if (!live()) return; dump('follow', d); emit(room, { type: 'follow', ...userOf(d) }); });
+  };
+  const like = (d) => { if (!live()) return; dump('like', d); emit(room, { type: 'like', ...userOf(d), count: d.likeCount || d.count || 1 }); };
+  const follow = (d) => { if (!live()) return; dump('follow', d); emit(room, { type: 'follow', ...userOf(d) }); };
+  return { gift, like, follow };
+}
+
+const SIGN_RE = /sign|euler|rate.?limit|payload|\b(401|403|429)\b/i;
+function scheduleRetry(room, message, signProblem, waiting) {
+  room.fails = (room.fails || 0) + 1;
+  // when the signing service is the problem, retrying fast only makes its limit worse: slow down
+  const wait = waiting ? LIVE_CHECK_MS : signProblem ? Math.min(RETRY_MS * (1 + room.fails), 120000) : RETRY_MS;
+  if (!waiting || room.status.state !== 'waiting') setStatus(room, waiting ? { state: 'waiting', message } : { state: 'error', message: `${message} Trying again in ${Math.round(wait / 1000)} seconds.` });
+  clearTimeout(room.retryTimer); room.retrying = false;
+  if (room.clients.size > 0 && rooms.get(room.name) === room) { room.retrying = true; room.retryTimer = setTimeout(() => connectRoom(room), wait); }
+}
+
+/* ---------- Euler's hosted WebSocket (works on the free Community plan, no signing needed) ---------- */
+const CLOUD_URL = process.env.EULER_WS_URL || 'wss://ws.eulerstream.com';
+const CLOUD_CHECK_MS = Math.max(2000, Number(process.env.CLOUD_CHECK_SECONDS || 30) * 1000);   // the free plan allows about 1,500 requests a day, so do not ask every second
+function connectCloud(room) {
+  if (room.conn || isDemo(room.name)) return;
+  if (!globalThis.WebSocket) { setStatus(room, { state: 'error', message: 'This needs Node 22 or newer (install it from nodejs.org), then restart.' }); return; }
+  room.cloud = true; room.connecting = true; room.retrying = false; clearTimeout(room.retryTimer);
+  if (room.status.state !== 'waiting' && room.status.state !== 'error') setStatus(room, { state: 'connecting', message: `Connecting to @${room.name} through Euler's free cloud connection…` });
+  let ws, closedByUs = false;
+  try { ws = new WebSocket(`${CLOUD_URL}?uniqueId=${encodeURIComponent(room.name)}&apiKey=${encodeURIComponent(SIGN_KEY)}`); }
+  catch (e) { room.connecting = false; scheduleRetry(room, `Could not start the cloud connection (${String(e?.message || e).slice(0, 80)}).`); return; }
+  const conn = { cloud: true, disconnect() { closedByUs = true; try { ws.close(); } catch (e) { /* closed */ } } };
+  room.conn = conn;
+  const live = () => room.conn === conn;
+  const H = makeHandlers(room, live), seen = new Set();
+  ws.onopen = () => { if (!live()) return; room.connecting = false; room.fails = 0; setStatus(room, { state: 'connected', message: `Connected to @${room.name} (Euler cloud)` }); console.log(`Connected to @${room.name} through Euler's cloud connection.`); };
+  ws.onmessage = (ev) => {
+    if (!live()) return;
+    let payload; try { payload = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8')); } catch (e) { return; }
+    const list = Array.isArray(payload.messages) ? payload.messages : Array.isArray(payload) ? payload : [payload];
+    for (const m of list) {
+      const type = String(m?.type ?? m?.event ?? m?.method ?? m?.name ?? '').toLowerCase(), d = m?.data ?? m?.payload ?? m;
+      if (!type || !d) continue;
+      if (!seen.has(type)) { seen.add(type); if (seen.size <= 40) console.log(`[${room.name}] first "${type}" message from the cloud:`, JSON.stringify(m).slice(0, 700)); }
+      if (/gift/.test(type)) H.gift(d);
+      else if (/like/.test(type)) H.like(d);
+      else if (/follow/.test(type) || (/social/.test(type) && /follow/i.test(String(d.displayType ?? d.action ?? d.label ?? '')))) H.follow(d);
+    }
+  };
+  ws.onclose = (ev) => {
+    room.connecting = false; if (!live() || closedByUs) return; room.conn = null;
+    const code = ev && ev.code;
+    if (code === 4404) return scheduleCloudWait(room);
+    if (code === 4429) return scheduleRetry(room, 'Euler says too many connections are open for your key. Close other overlays or wait a bit.', true);
+    if (code === 1000 || code === 1001 || code === 1005) return scheduleCloudWait(room);   // stream ended
+    scheduleRetry(room, `Euler's cloud connection closed (code ${code || 'unknown'}). Check that the key is right and that the account is allowed to use WebSockets.`, true);
+  };
+  ws.onerror = () => { /* the close event that follows tells us why */ };
+}
+function scheduleCloudWait(room) {
+  room.fails = 0; room.cloud = true;
+  const msg = `@${room.name} is not LIVE right now. Start your LIVE and this connects by itself (checking every ${Math.round(CLOUD_CHECK_MS / 1000)} seconds on the free plan).`;
+  if (room.status.state !== 'waiting' || room.status.message !== msg) setStatus(room, { state: 'waiting', message: msg });
+  clearTimeout(room.retryTimer); room.retrying = false;
+  if (room.clients.size > 0 && rooms.get(room.name) === room) { room.retrying = true; room.retryTimer = setTimeout(() => { room.retrying = false; connectCloud(room); }, CLOUD_CHECK_MS); }
+}
+
+async function connectRoom(room) {
+  if (room.conn || room.connecting || isDemo(room.name)) return;
+  if (room.cloud && SIGN_KEY) return connectCloud(room);   // this account's key cannot sign (Business plan needed): use Euler's free cloud connection
+  room.connecting = true; room.retrying = false; clearTimeout(room.retryTimer);
+  if (room.status.state !== 'waiting' && room.status.state !== 'error') setStatus(room, { state: 'connecting', message: `Connecting to @${room.name}…` });   // no flicker while retrying
+  let lib;
+  try { lib = await getLib(); }
+  catch (e) { room.connecting = false; setStatus(room, { state: 'error', message: 'The server is missing tiktok-live-connector. Run "npm install" and restart.' }); return; }
+  const { TikTokLiveConnection, WebcastEvent } = lib;
+  const c = new TikTokLiveConnection(room.name, { enableExtendedGiftInfo: true, ...(SIGN_KEY ? { signApiKey: SIGN_KEY } : {}) });
+  room.conn = c;
+  const live = () => room.conn === c;
+  const H = makeHandlers(room, live);
+  c.on(WebcastEvent.GIFT, H.gift); c.on(WebcastEvent.LIKE, H.like); c.on(WebcastEvent.FOLLOW, H.follow);
   try { c.on('disconnected', () => { if (live()) { room.conn = null; scheduleRetry(room, `Disconnected from @${room.name}.`); } }); } catch (e) { /* not supported */ }
   try { c.on('error', (e) => { if (room.status.state !== 'waiting') console.warn(`[${room.name}] connector error:`, e?.info || e?.exception?.message || e); }); } catch (e) { /* not supported */ }
 
@@ -150,7 +206,9 @@ async function connectRoom(room) {
       room.connecting = false; if (!live()) return; room.conn = null;
       const why = String(e?.message || e), sign = SIGN_RE.test(why);
       if (!/isn'?t online|not online|not live|offline/i.test(why)) console.warn(`[${room.name}] connect failed:`, why.slice(0, 300));
-      if (sign) scheduleRetry(room, SIGN_KEY
+      if (/business plan/i.test(why) && SIGN_KEY) { console.log(`Euler's signing needs a Business plan, so switching @${room.name} to Euler's free cloud connection.`); room.cloud = true; return connectCloud(room); }
+      if (/business plan/i.test(why)) scheduleRetry(room, "Euler Stream's signing now needs a paid Business plan. Add a free Euler key (apikey.txt) and this switches to their free cloud connection by itself.", true);
+      else if (sign) scheduleRetry(room, SIGN_KEY
         ? `TikTok's signing service refused the request (${why.slice(0, 90)}). Check that your Euler key is valid and not over its limit.`
         : `TikTok's signing service refused the request. It needs a free Euler Stream key: get one at eulerstream.com, put it in a file named apikey.txt next to start.bat (or set EULER_API_KEY), then restart.`, true);
       else if (/isn'?t online|not online|not live|offline/i.test(why)) scheduleRetry(room, `@${room.name} is not LIVE right now. Start your LIVE and this connects by itself (checking every second).`, false, true);
@@ -266,7 +324,7 @@ const server = http.createServer(async (req, res) => {
       if (k && !/^[A-Za-z0-9_.\-]{6,200}$/.test(k)) return json(res, 400, { error: 'That does not look like a key. Paste only the key itself.' });
       try { fs.writeFileSync(new URL('./apikey.txt', import.meta.url), k); } catch (e) { return json(res, 500, { error: 'Could not save the key file.' }); }
       SIGN_KEY = k;
-      for (const r of rooms.values()) if (!isDemo(r.name) && !r.conn) { r.fails = 0; clearTimeout(r.retryTimer); r.connecting = false; connectRoom(r); }
+      for (const r of rooms.values()) if (!isDemo(r.name) && !r.conn) { r.fails = 0; r.cloud = false; clearTimeout(r.retryTimer); r.connecting = false; connectRoom(r); }
       return json(res, 200, { ok: true, keyTail: k.slice(-4) });
     }
     const room = rooms.get(normName(body.room));

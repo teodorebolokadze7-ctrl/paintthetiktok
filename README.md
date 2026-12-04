@@ -14,7 +14,7 @@ Viewers line up on the left by sending gifts. Finished paintings are ripped off 
 
 Next time it is just step 2. Go LIVE before or after starting it: it connects by itself when your LIVE starts.
 Do not open the .html files by double-clicking them: they only work through the painter's own window (start.bat / start.command), and the page will say so if you do.
-You need a free Euler Stream key (eulerstream.com): the launcher asks for it the first time and saves it (in `apikey.txt`). Without it TikTok's request cannot be signed and the page says "Failed to sign a request". To change the username, delete `username.txt`.
+You need a free Euler Stream key (eulerstream.com): the launcher asks for it the first time and saves it (in `apikey.txt`). The free (Community) plan can't sign TikTok requests directly (that needs the paid Business plan), so when Euler says "requires a Business plan" the overlay automatically switches to Euler's free cloud connection (a WebSocket) and keeps checking every 30 seconds until your LIVE starts. Check speed can be changed with `CLOUD_CHECK_SECONDS`. If gifts, likes or follows don't show up in cloud mode, copy the `first "..." message from the cloud` lines from the window and send them over. To change the username, delete `username.txt`.
 
 ## Other ways to use it
 
